@@ -801,3 +801,22 @@ async def test_alarm_disarmed_stops_the_retry(hass: Any, hass_storage: Any, tmp_
     await _settle(hass)
     assert len(calls["alarm_arm_away"]) == 1, "a retry armed the panel after the alarm disarmed"
     assert any("stopped sending armed_away" in m for m in _log(hass)), _log(hass)
+
+
+async def test_trip_phone_message_skipped_with_alarm_alert(hass: Any, hass_storage: Any, tmp_path: Any) -> None:
+    """2026-11-28: an HA-only zone set off the alarm; the link's phone message repeated the Alarm triggered alert."""
+    from unittest.mock import patch  # noqa: PLC0415
+
+    calls = await _setup(hass, hass_storage, tmp_path)
+    phone = async_mock_service(hass, "notify", "parents")
+    await _save(hass, **_link(), monitored=True, notify_service="notify.parents")
+    await _arm(hass)
+    hass.states.async_set(PANEL, "armed_home")
+    alert = {"alarm_triggered": {"entity_id": "automation.a", "edit_id": "a", "name": "A", "state": "on"}}
+    with patch("custom_components.house_modes.alert_offers.created", return_value=alert):
+        hass.states.async_set(DOOR, "on")
+        await advance_time(hass, 60)
+        await _settle(hass)
+    assert hass.states.get(HOUSE_MODES_GF).state == "triggered"
+    assert any("Alarm set off by" in c.data["message"] for c in calls["notify"])  # the persistent notification
+    assert not phone, "the phones got the link's message as well as the alert"

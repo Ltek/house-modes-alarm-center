@@ -214,7 +214,7 @@ class HouseModeManager:
         }
         async_dispatcher_send(self.hass, SIGNAL_HOUSE)
 
-    async def _set_mode(
+    async def _set_mode(  # noqa: PLR0911
         self,
         ref: str,
         source: str = "manual",
@@ -268,6 +268,9 @@ class HouseModeManager:
                 await self._send("blocked", target, source, reason=f"Open: {names}", what="not ready")
 
         async with self._lock:
+            if self.settings["current"] == target["id"]:
+                # asked again while a change to it was still under way (e.g. tapped twice during the exit delay)
+                return {"result": "same", "mode": target["id"]}
             self._changing = target["id"]
             async_dispatcher_send(self.hass, SIGNAL_HOUSE)
             try:

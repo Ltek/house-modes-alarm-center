@@ -388,8 +388,8 @@ class PanelLinkManager:
             self._persist_bypassed()
             async_dispatcher_send(self.hass, SIGNAL_MIRRORS)
 
-    async def async_notify(self, title: str, message: str) -> None:
-        """Persistent notification + optional notify service."""
+    async def async_notify(self, title: str, message: str, phone: bool = True) -> None:
+        """Persistent notification + optional notify service (phone=False: the persistent notification only)."""
         await self.hass.services.async_call(
             "persistent_notification",
             "create",
@@ -400,7 +400,7 @@ class PanelLinkManager:
             },
         )
         svc = self.settings.get("notify_service")
-        if svc:
+        if svc and phone:
             domain, name = svc.split(".", 1)
             try:
                 await self.hass.services.async_call(domain, name, {"title": title, "message": message}, blocking=True)
@@ -410,6 +410,15 @@ class PanelLinkManager:
 
 class PanelLink:
     """One alarm entity <-> one panel entity."""
+
+    def _alarm_alert_on(self) -> bool:
+        """An "Alarm triggered" alert from Alarm & panel alerts is on: it tells the phones, so the link doesn't too."""
+        try:
+            from .alert_offers import created  # noqa: PLC0415
+
+            return created(self.hass).get("alarm_triggered", {}).get("state") == "on"
+        except Exception:
+            return False
 
     @property
     def live(self) -> bool:
@@ -1035,7 +1044,9 @@ class PanelLink:
         if any(p in ("panel", "notify") for p in policies.values()):
             self._log("warning", f"alarm by zone(s) the panel does not watch: {names}")
             if self.live:
-                await self.mgr.async_notify("Alarm triggered", f"Alarm set off by: {names}")
+                await self.mgr.async_notify(
+                    "Alarm triggered", f"Alarm set off by: {names}", phone=not self._alarm_alert_on()
+                )
         self.hass.bus.async_fire(
             EVENT_PANEL,
             {

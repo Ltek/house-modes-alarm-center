@@ -4,6 +4,18 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.11.29.107 — 2026-11-29
+
+Restart Home Assistant after the update.
+
+- **A House Mode asked for twice no longer runs twice.** Tapping a House Mode again while the change to it was
+  still under way (e.g. during the exit delay) ran its *before* actions again and logged a "Sleep → Sleep" change.
+  The second request now counts as "already in that mode".
+- **One alarm message instead of two.** When a zone the physical panel does not watch sets off the alarm, the panel
+  link no longer sends its own "Alarm triggered" message to the phones while an **Alarm triggered** alert from
+  *Alarm & panel alerts* is on (that alert already tells the phones, and repeats). The Home Assistant notification
+  is still made.
+
 ## v2026.11.21.106 — 2026-11-21
 
 Restart Home Assistant after the update.

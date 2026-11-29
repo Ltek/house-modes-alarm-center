@@ -515,3 +515,23 @@ async def test_disarm_during_exit_delay_keeps_the_timer(hass: Any, hass_storage:
     await _settle(hass)
     assert mgr.settings["current"] == "disarmed"
     assert [p["target"] for p in mgr.settings["pending"]] == ["stay"]
+
+
+async def test_second_request_during_a_change_is_same(hass: Any, hass_storage: Any, tmp_path: Any) -> None:
+    """2026-11-23: Sleep tapped again while Sleep was arming re-ran its actions and logged Sleep → Sleep."""
+    import asyncio  # noqa: PLC0415
+
+    mgr = await _setup(hass, hass_storage, tmp_path)
+    changed = []
+    hass.bus.async_listen("house_modes_house_mode_changed", lambda e: changed.append(e.data))
+    await mgr._lock.acquire()  # like a change still under way (the exit delay)
+    first = hass.async_create_task(mgr.async_set_mode("Stay"))
+    second = hass.async_create_task(mgr.async_set_mode("Stay"))
+    for _ in range(5):
+        await asyncio.sleep(0)
+    mgr._lock.release()
+    await _settle(hass)
+    res = [await first, await second]
+    assert res[0]["result"] == "changed"
+    assert res[1] == {"result": "same", "mode": "stay"}
+    assert [c["mode"] for c in changed] == ["stay"], changed

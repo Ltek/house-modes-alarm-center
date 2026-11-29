@@ -16,7 +16,7 @@ from homeassistant.components.alarm_control_panel import (
     AlarmControlPanelEntityFeature,
 )
 
-VERSION = "2026.11.21.106"
+VERSION = "2026.11.29.107"
 NAME = "House Modes & Alarm Center"
 MANUFACTURER = "@Ltek"
 

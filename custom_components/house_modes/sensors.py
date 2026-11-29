@@ -50,6 +50,7 @@ ATTR_EVENT_COUNT = "event_count"
 ATTR_ENTITIES = "entities"
 ATTR_NEW_ENTITY_ID = "new_entity_id"
 ATTR_ENTRY_DELAY = "entry_delay"
+ATTR_ENTRY_DELAY_MODES = "entry_delay_modes"
 ATTR_DELAY_ON = "delay_on"
 
 # ext: a cover (garage door, gate) that is opening or closing is not shut
@@ -366,7 +367,10 @@ class SensorHandler:
             if not sensor_config[ATTR_USE_ENTRY_DELAY]:
                 return 0
 
-            # Use sensor's entry delay if set
+            # Use the sensor's entry delay for this arm mode, then its entry delay, if set
+            per_mode = sensor_config.get(ATTR_ENTRY_DELAY_MODES) or {}
+            if per_mode.get(arm_mode) is not None:
+                return per_mode[arm_mode]
             if (
                 ATTR_ENTRY_DELAY in sensor_config
                 and sensor_config[ATTR_ENTRY_DELAY] is not None

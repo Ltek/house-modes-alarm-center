@@ -104,6 +104,8 @@ const COPY_GROUPS: { id: string; label: string; fields: string[] }[] = [
 
 type Filters = { search: string; area: string; mode: string; type: string; status: string };
 
+const isDef = (v: unknown) => v !== null && v !== undefined;
+
 @customElement('hm-view-sensor-table')
 export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
   @property({ attribute: false }) hass!: HomeAssistant;
@@ -584,6 +586,7 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
       'arm_on_close',
       'trigger_unavailable',
       'entry_delay',
+      'entry_delay_modes',
       'delay_on',
       'group',
     ];
@@ -678,7 +681,7 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
     const optionIcons = OPTION_ICONS.filter(([f]) => s[f]);
     const instant = !s.always_on && s.use_entry_delay === false;
     const tripChanged = !!this.panel && (this.panel.settings.zone_trip[id] || null) !== (this.tripDraft[id] || null);
-    const optsChanged = tripChanged || [...OPTION_ICONS.map(o => o[0]), 'use_entry_delay', 'use_exit_delay', 'entry_delay', 'delay_on', 'auto_bypass_modes', 'group', 'enabled'].some(f =>
+    const optsChanged = tripChanged || [...OPTION_ICONS.map(o => o[0]), 'use_entry_delay', 'use_exit_delay', 'entry_delay', 'entry_delay_modes', 'delay_on', 'auto_bypass_modes', 'group', 'enabled'].some(f =>
       this.draft.isFieldChanged(id, f)
     );
     const colspan = modes.length + (this.multiPartition ? 9 : 8);
@@ -757,6 +760,9 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
           ${optionIcons.map(([f, icon, label]) => html`<ha-icon icon=${icon} title=${`${label}: ${helpText(f)}`}></ha-icon>`)}
           ${instant ? html`<ha-icon icon=${NO_DELAY_ICON[0]} title=${NO_DELAY_ICON[1]}></ha-icon>` : nothing}
           ${s.entry_delay !== null && s.entry_delay !== undefined ? html`<span class="opt-num" title="Entry delay override">${s.entry_delay}s</span>` : nothing}
+          ${Object.entries(s.entry_delay_modes || {}).map(
+            ([m, v]) => html`<span class="opt-num" title=${`Entry delay in ${this.modeLabel(m)}`}>${this.modeLabel(m).split(' ')[0]} ${v}s</span>`
+          )}
           ${this.tripDraft[id] && !this.panelWatched(id)
             ? html`<ha-icon icon=${TRIP_ICON[this.tripDraft[id]]} title=${`When tripped: ${TRIP_LABEL[this.tripDraft[id]]}`}></ha-icon>`
             : nothing}
@@ -817,7 +823,9 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
             </div>
             <div class="col">
               <h4 class="subhead">Delays and grouping</h4>
-              ${numberField('entry_delay', 'Entry delay override', 300)} ${numberField('delay_on', 'Delay on', 600)}
+              ${numberField('entry_delay', 'Entry delay override', 300)}
+              ${s.use_entry_delay !== false && !s.always_on ? this.renderModeDelays(id, s, removed, changed('entry_delay_modes')) : nothing}
+              ${numberField('delay_on', 'Delay on', 600)}
               <label class="field ${changed('group')}" title=${helpText('group')}>
                 <span>Cross-zone group</span>
                 <select aria-label="Cross-zone group" ?disabled=${removed} @change=${(e: any) => this.setField(id, 'group', e.target.value || null)}>
@@ -914,6 +922,42 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
   }
 
   // ------------------------------------------------------------ actions
+
+  /** One optional entry delay per arm mode the zone is armed in (empty = the override, then the partition). */
+  private renderModeDelays(id: string, s: SensorRecord, disabled: boolean, cls: string) {
+    const per: Record<string, number> = { ...(s.entry_delay_modes || {}) };
+    const modes: string[] = (s.modes || []).filter((m: string) => m !== 'disarmed');
+    if (!modes.length) return nothing;
+    const set = (mode: string, value: number | null) => {
+      const next: Record<string, number> = { ...per };
+      if (value === null || value === undefined) delete next[mode];
+      else next[mode] = value;
+      this.setField(id, 'entry_delay_modes', next);
+    };
+    return html`
+      <div class="field ${cls}" title=${helpText('entry_delay_modes')}>
+        <span>Entry delay by mode</span>
+      </div>
+      ${modes.map(
+        m => html`
+          <div class="field ${cls}" title=${helpText('entry_delay_modes')}>
+            <hm-slider
+              .label=${this.modeLabel(m)}
+              .value=${per[m] === undefined ? null : per[m]}
+              .min=${0}
+              .max=${300}
+              .unit=${'s'}
+              .onValue=${120}
+              optional
+              offText=${isDef(s.entry_delay) ? `override (${s.entry_delay} s)` : 'partition default'}
+              ?disabled=${disabled}
+              @value-changed=${(e: CustomEvent) => set(m, e.detail.value)}
+            ></hm-slider>
+          </div>
+        `
+      )}
+    `;
+  }
 
   private setField(id: string, field: string, value: any) {
     this.edit(() => this.draft.setField(id, field, value));

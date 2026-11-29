@@ -4,6 +4,16 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.11.29.108 — 2026-11-29
+
+Restart Home Assistant after the update.
+
+- **Entry delay by arm mode, per zone.** A zone can now have its own entry delay in each arm mode it is armed in
+  (Zones → expand the zone → *Entry delay by mode*). Example: a garage door with 120 s in Home (Stay) and Night,
+  when people are home and the phones don't disarm on arrival, and 60 s in Away. In that mode it wins over the
+  zone's *Entry delay override*; an empty mode uses the override, then the partition's entry time. The zone's row
+  shows the values (e.g. "Home 120s"). Included in YAML export / import.
+
 ## v2026.11.29.107 — 2026-11-29
 
 Restart Home Assistant after the update.

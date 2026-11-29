@@ -39,6 +39,7 @@ from .store import (
     AutomationEntry,
     MigratableStore,
     SensorGroupEntry,
+    sensor_dict,
     parse_automation_entry,
 )
 from .sensors import SENSOR_TYPES
@@ -162,6 +163,7 @@ def storage_envelope(store, extras: dict | None = None) -> dict[str, Any]:
 _opt_int = vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=0)))
 _str_or_none = vol.Any(None, str)
 _mode_list = [vol.In(const.ARM_MODES)]
+_secs = vol.All(vol.Coerce(int), vol.Range(min=0))
 
 MODE_SCHEMA = vol.Schema(
     {
@@ -194,6 +196,7 @@ SENSOR_FIELDS_SCHEMA = {
     vol.Optional("area"): vol.Any(None, vol.Coerce(str)),
     vol.Optional("enabled"): bool,
     vol.Optional("entry_delay"): _opt_int,
+    vol.Optional("entry_delay_modes"): vol.Any(None, {vol.In(const.ARM_MODES): _secs}),
     vol.Optional("delay_on"): _opt_int,
 }
 
@@ -573,7 +576,7 @@ def normalize_data(data: dict) -> dict[str, Any]:
         {
             "config": attr.asdict(e["config"]),
             "areas": [attr.asdict(x) for x in e["areas"].values()],
-            "sensors": [attr.asdict(x) for x in e["sensors"].values()],
+            "sensors": [sensor_dict(x) for x in e["sensors"].values()],
             "users": [attr.asdict(x) for x in e["users"].values()],
             "automations": [attr.asdict(x) for x in e["automations"].values()],
             "sensor_groups": [attr.asdict(x) for x in e["sensor_groups"].values()],

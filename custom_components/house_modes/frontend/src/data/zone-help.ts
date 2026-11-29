@@ -89,6 +89,13 @@ export const ZONE_HELP: Record<string, HelpEntry> = {
       "Seconds of entry delay for this zone only, instead of the partition's entry delay for the " +
       'current mode. Leave empty to use the partition setting.',
   },
+  entry_delay_modes: {
+    title: 'Entry delay by mode',
+    text:
+      'A different entry delay for this zone in one arm mode, e.g. a garage door with 120 s in Home (Stay) and ' +
+      'Night, when people are home and the phones do not disarm on arrival, and 60 s in Away. Wins over the ' +
+      'override above in that mode; empty uses the override, then the partition.',
+  },
   delay_on: {
     title: 'Delay on',
     text:

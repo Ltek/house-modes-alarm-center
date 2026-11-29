@@ -39,6 +39,7 @@ export const EDITABLE_FIELDS = [
   'auto_bypass',
   'auto_bypass_modes',
   'entry_delay',
+  'entry_delay_modes',
   'delay_on',
   'group',
 ];

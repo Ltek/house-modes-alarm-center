@@ -331,6 +331,8 @@ async def test_capture_demo(hass: Any, hass_storage: Any, hass_ws_client: Any, t
 
     client = await hass_ws_client(hass)
     store = ext.coordinator.store
+    if "binary_sensor.back_door" in store.sensors:  # the expanded zone in 05-zone-editor shows entry delay by mode
+        store.async_update_sensor("binary_sensor.back_door", {"entry_delay_modes": {"armed_home": 120, "armed_night": 120}})
     ws: dict[str, Any] = {
         "house_modes/config": store.async_get_config(),
         "house_modes/areas": store.async_get_areas(),

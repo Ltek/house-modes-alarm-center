@@ -112,7 +112,17 @@ class SensorEntry:
     area = attr.ib(type=str, default=None)
     enabled = attr.ib(type=bool, default=True)
     entry_delay = attr.ib(type=int, default=None)
+    # entry delay per arm mode ({"armed_home": 120}); wins over entry_delay in that mode
+    entry_delay_modes = attr.ib(type=dict, factory=dict)
     delay_on = attr.ib(type=int, default=None)
+
+
+def sensor_dict(entry: SensorEntry) -> dict:
+    """A zone for the storage file: entry_delay_modes only when set (older builds can still read the file)."""
+    out = attr.asdict(entry)
+    if not out.get("entry_delay_modes"):
+        out.pop("entry_delay_modes", None)
+    return out
 
 
 @attr.s(slots=True, frozen=True)
@@ -456,7 +466,7 @@ class HouseModesStorage:
         }
 
         store_data["areas"] = [attr.asdict(entry) for entry in self.areas.values()]
-        store_data["sensors"] = [attr.asdict(entry) for entry in self.sensors.values()]
+        store_data["sensors"] = [sensor_dict(entry) for entry in self.sensors.values()]
         store_data["users"] = [attr.asdict(entry) for entry in self.users.values()]
         store_data["automations"] = [
             attr.asdict(entry) for entry in self.automations.values()
@@ -554,7 +564,7 @@ class HouseModesStorage:
         """Get an existing SensorEntry by id."""
         res = {}
         for key, val in self.sensors.items():
-            res[key] = attr.asdict(val)
+            res[key] = sensor_dict(val)
         return res
 
     @callback

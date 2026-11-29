@@ -115,6 +115,8 @@ export type HmSensor = {
   group?: string | null;
   new_entity_id?: string;
   entry_delay: number | null;
+  /** entry delay per arm mode; wins over entry_delay in that mode */
+  entry_delay_modes?: Partial<Record<EArmModes, number>> | null;
   delay_on: number | null;
 };
 

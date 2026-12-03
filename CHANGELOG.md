@@ -4,6 +4,19 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.03.109 — 2026-12-03
+
+Restart Home Assistant after the update.
+
+- **Smart Repeating Alerts blueprint updated to 2026.12.03.46** (from 2026.11.13.44). On restart the integration
+  updates `blueprints/automation/LTek/smart-repeating-alerts-ltek.yaml` (only when it is the integration's copy);
+  your alerts keep their settings. New in the blueprint:
+  - `notification_count` and `reminder_count` variables for titles, messages and actions.
+  - *Custom Action - On Each Repeat*: runs on repeats only.
+  - *Skip Resolution Notification if No Alert Was Sent*.
+  - The Cancel button now shows when no action buttons are enabled.
+  - Fixed: `time_since_trigger` in the resolution notification showed "just now".
+
 ## v2026.11.29.108 — 2026-11-29
 
 Restart Home Assistant after the update.

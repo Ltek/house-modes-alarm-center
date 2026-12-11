@@ -4,6 +4,15 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.11.110 — 2026-12-11
+
+Restart Home Assistant after the update.
+
+- **Panel: section headers work on Home Assistant 2026.12.** HA 2026.12 no longer includes `mwc-list-item`, which drew
+  the headers of the collapsible sections (Partitions & Arm Modes → Arm Modes): they lost their layout, height and
+  hover shading. The headers now use the panel's own markup, with the same look on older HA versions, and can be
+  opened with Enter or Space. Unused `mwc-tab` styles removed; the panel no longer uses any `mwc-*` element.
+
 ## v2026.12.03.109 — 2026-12-03
 
 Restart Home Assistant after the update.

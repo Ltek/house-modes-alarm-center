@@ -171,18 +171,6 @@ var e=function(t,s){return e=Object.setPrototypeOf||{__proto__:[]}instanceof Arr
   a:visited {
     color: var(--primary-color);
   }
-  mwc-tab {
-    --mdc-tab-color-default: var(--secondary-text-color);
-    --mdc-tab-text-label-color-default: var(--secondary-text-color);
-  }
-  mwc-tab ha-icon {
-    --mdc-icon-size: 20px;
-  }
-  mwc-tab.disabled {
-    --mdc-theme-primary: var(--disabled-text-color);
-    --mdc-tab-color-default: var(--disabled-text-color);
-    --mdc-tab-text-label-color-default: var(--disabled-text-color);
-  }
 
   ha-card hm-settings-row:first-child,
   ha-card hm-settings-row:first-of-type {
@@ -193,7 +181,7 @@ var e=function(t,s){return e=Object.setPrototypeOf||{__proto__:[]}instanceof Arr
     margin: 10px;
   }
 `,ua=h`
-  /* mwc-dialog (ha-dialog) styles */
+  /* ha-dialog styles */
   ha-dialog {
     --mdc-dialog-min-width: 400px;
     --mdc-dialog-max-width: 600px;
@@ -1275,19 +1263,36 @@ var e=function(t,s){return e=Object.setPrototypeOf||{__proto__:[]}instanceof Arr
       }
     `;}render(){return Z`
       <slot></slot>
-    `;}};Ga=i([me("hm-collapsible-item")],Ga);let qa=class extends pe{constructor(){super(),this.clickHeader=new CustomEvent("clickHeader",{detail:{message:"clickHeader happened."},bubbles:!0,composed:!0}),this.active=!1,this.addEventListener("click",this.handleClick);}handleClick(){this.dispatchEvent(this.clickHeader);}render(){return Z`
-      <mwc-list-item graphic="avatar" twoline hasMeta>
-        <slot name="icon" slot="graphic"></slot>
-        <span><slot name="title"></slot></span>
-        <span slot="secondary"><slot name="description"></slot></span>
-        <ha-icon slot="meta" icon="hass:chevron-down" class="chevron"></ha-icon>
-      </mwc-list-item>
+    `;}};Ga=i([me("hm-collapsible-item")],Ga);let qa=class extends pe{constructor(){super(),this.clickHeader=new CustomEvent("clickHeader",{detail:{message:"clickHeader happened."},bubbles:!0,composed:!0}),this.active=!1,this.addEventListener("click",this.handleClick);}handleClick(){this.dispatchEvent(this.clickHeader);}_onKey(e){"Enter"!==e.key&&" "!==e.key||(e.preventDefault(),this.handleClick());}render(){return Z`
+      <div class="header" role="button" tabindex="0" aria-expanded=${this.active?"true":"false"} @keydown=${this._onKey}>
+        <div class="avatar"><slot name="icon"></slot></div>
+        <div class="text">
+          <div class="title"><slot name="title"></slot></div>
+          <div class="description"><slot name="description"></slot></div>
+        </div>
+        <ha-icon icon="hass:chevron-down" class="chevron"></ha-icon>
+      </div>
     `;}static get styles(){return h`
       :host {
         display: block;
         cursor: pointer;
       }
-      :host mwc-list-item::before {
+      /* the sizes and colors of the two-line list item with an avatar that HA used to provide */
+      .header {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-height: 72px;
+        padding: 0 16px;
+        box-sizing: border-box;
+        outline: none;
+        font-family: var(--mdc-typography-font-family, var(--ha-font-family-body, Roboto, sans-serif));
+      }
+      .header:focus-visible {
+        box-shadow: inset 0 0 0 2px var(--primary-color);
+      }
+      .header::before {
         position: absolute;
         top: 0;
         right: 0;
@@ -1297,37 +1302,60 @@ var e=function(t,s){return e=Object.setPrototypeOf||{__proto__:[]}instanceof Arr
         content: '';
         transition: opacity 15ms linear;
         will-change: opacity;
-        background-color: black;
+        background-color: var(--primary-text-color, black);
         opacity: 0;
       }
-      :host mwc-list-item:hover::before {
+      .header:hover::before {
         opacity: 0.04;
       }
-      :host([active]) mwc-list-item::before {
+      :host([active]) .header::before {
         opacity: 0.1;
       }
-      :host([active]) mwc-list-item:hover::before {
+      :host([active]) .header:hover::before {
         opacity: 0.12;
       }
-      :host mwc-list-item:active::before,
-      :host([active]) mwc-list-item:active::before {
+      .header:active::before,
+      :host([active]) .header:active::before {
         opacity: 0.14;
       }
-      ::slotted(ha-icon), ::slotted(ha-svg-icon) {
+      .avatar {
+        flex: none;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--secondary-text-color);
+      }
+      ::slotted(ha-icon),
+      ::slotted(ha-svg-icon) {
         width: 24px;
         height: 24px;
         padding: 6px;
         display: flex;
         align-items: center;
         justify-content: center;
-        margin-right: 16px;
       }
-      :host mwc-list-item {
+      .text {
+        flex: 1;
+        min-width: 0;
+        padding: 12px 0;
+      }
+      .title {
         font-size: 15px;
-        --mdc-typography-body2-font-size: 14px;
+        line-height: 1.5;
+        color: var(--primary-text-color);
       }
-      :host .chevron {
+      .description {
+        font-size: 14px;
+        line-height: 1.43;
+        color: var(--secondary-text-color);
+      }
+      .chevron {
+        flex: none;
         display: block;
+        color: var(--secondary-text-color);
         transition: 0.4s;
       }
       :host([active]) .chevron {
@@ -7801,7 +7829,7 @@ var e=function(t,s){return e=Object.setPrototypeOf||{__proto__:[]}instanceof Arr
             ${us("title",this.hass.language)}
           </div>
           <div class="version">
-            v${"2026.12.03.109"}
+            v${"2026.12.11.110"}
           </div>
         </div>
 

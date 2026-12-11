@@ -78,14 +78,23 @@ class HmCollabsibleHeader extends LitElement {
     this.dispatchEvent(this.clickHeader);
   }
 
+  private _onKey(ev: KeyboardEvent) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault(); // Space would scroll the page
+    this.handleClick();
+  }
+
+  // The panel's own markup: Home Assistant 2026.12 dropped the Material list item that drew this before.
   render() {
     return html`
-      <mwc-list-item graphic="avatar" twoline hasMeta>
-        <slot name="icon" slot="graphic"></slot>
-        <span><slot name="title"></slot></span>
-        <span slot="secondary"><slot name="description"></slot></span>
-        <ha-icon slot="meta" icon="hass:chevron-down" class="chevron"></ha-icon>
-      </mwc-list-item>
+      <div class="header" role="button" tabindex="0" aria-expanded=${this.active ? 'true' : 'false'} @keydown=${this._onKey}>
+        <div class="avatar"><slot name="icon"></slot></div>
+        <div class="text">
+          <div class="title"><slot name="title"></slot></div>
+          <div class="description"><slot name="description"></slot></div>
+        </div>
+        <ha-icon icon="hass:chevron-down" class="chevron"></ha-icon>
+      </div>
     `;
   }
 
@@ -95,7 +104,22 @@ class HmCollabsibleHeader extends LitElement {
         display: block;
         cursor: pointer;
       }
-      :host mwc-list-item::before {
+      /* the sizes and colors of the two-line list item with an avatar that HA used to provide */
+      .header {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-height: 72px;
+        padding: 0 16px;
+        box-sizing: border-box;
+        outline: none;
+        font-family: var(--mdc-typography-font-family, var(--ha-font-family-body, Roboto, sans-serif));
+      }
+      .header:focus-visible {
+        box-shadow: inset 0 0 0 2px var(--primary-color);
+      }
+      .header::before {
         position: absolute;
         top: 0;
         right: 0;
@@ -105,37 +129,60 @@ class HmCollabsibleHeader extends LitElement {
         content: '';
         transition: opacity 15ms linear;
         will-change: opacity;
-        background-color: black;
+        background-color: var(--primary-text-color, black);
         opacity: 0;
       }
-      :host mwc-list-item:hover::before {
+      .header:hover::before {
         opacity: 0.04;
       }
-      :host([active]) mwc-list-item::before {
+      :host([active]) .header::before {
         opacity: 0.1;
       }
-      :host([active]) mwc-list-item:hover::before {
+      :host([active]) .header:hover::before {
         opacity: 0.12;
       }
-      :host mwc-list-item:active::before,
-      :host([active]) mwc-list-item:active::before {
+      .header:active::before,
+      :host([active]) .header:active::before {
         opacity: 0.14;
       }
-      ::slotted(ha-icon), ::slotted(ha-svg-icon) {
+      .avatar {
+        flex: none;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--secondary-text-color);
+      }
+      ::slotted(ha-icon),
+      ::slotted(ha-svg-icon) {
         width: 24px;
         height: 24px;
         padding: 6px;
         display: flex;
         align-items: center;
         justify-content: center;
-        margin-right: 16px;
       }
-      :host mwc-list-item {
+      .text {
+        flex: 1;
+        min-width: 0;
+        padding: 12px 0;
+      }
+      .title {
         font-size: 15px;
-        --mdc-typography-body2-font-size: 14px;
+        line-height: 1.5;
+        color: var(--primary-text-color);
       }
-      :host .chevron {
+      .description {
+        font-size: 14px;
+        line-height: 1.43;
+        color: var(--secondary-text-color);
+      }
+      .chevron {
+        flex: none;
         display: block;
+        color: var(--secondary-text-color);
         transition: 0.4s;
       }
       :host([active]) .chevron {

@@ -14,6 +14,7 @@ import hashlib
 from typing import Any
 
 import pytest
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers import entity_registry as er
 from homeassistant.config_entries import ConfigEntryDisabler
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
@@ -281,7 +282,8 @@ async def test_import_copies_folders(hass: Any, hass_storage: Any, hass_ws_clien
     seq = {"id": "a", "start": 1.0, "kinds": ["house", "alarmo"], "entries": [{"t": 1, "dt": 0, "kind": "alarmo",
                                                                                  "text": "Master: disarmed → armed"}]}
     (old_act / "2026-11-10.jsonl").write_text(json.dumps(seq) + "\n", encoding="utf-8")
-    (old_bak / "alarmo_2026-11-10_101240_manual.yaml").write_text("x: 1\n", encoding="utf-8")
+    bak = f"alarmo_{dt_util.now():%Y-%m-%d}_101240_manual"  # recent: backups past the retention days are pruned
+    (old_bak / f"{bak}.yaml").write_text("x: 1\n", encoding="utf-8")
     old_bytes = (old_act / "2026-11-10.jsonl").read_bytes()
 
     await _fresh_setup(hass, hass_storage, tmp_path)
@@ -290,12 +292,12 @@ async def test_import_copies_folders(hass: Any, hass_storage: Any, hass_ws_clien
     assert msg["success"], msg
     copied = json.loads((tmp_path / "house_modes" / "activity" / "2026-11-10.jsonl").read_text().splitlines()[0])
     assert copied["kinds"] == ["house", "alarm"] and copied["entries"][0]["kind"] == "alarm"
-    assert (tmp_path / "house_modes" / "backups" / "alarmo_2026-11-10_101240_manual.yaml").is_file()
+    assert (tmp_path / "house_modes" / "backups" / f"{bak}.yaml").is_file()
     assert (old_act / "2026-11-10.jsonl").read_bytes() == old_bytes
-    assert (old_bak / "alarmo_2026-11-10_101240_manual.yaml").is_file()
+    assert (old_bak / f"{bak}.yaml").is_file()
     # the copied Alarmo backup is listed with ours
     names = [b["name"] for b in (await _ws(client, 2, type="house_modes/ext/backup/list"))["result"]["backups"]]
-    assert "alarmo_2026-11-10_101240_manual" in names
+    assert bak in names
 
 
 # ------------------------------------------------------------------ coexistence

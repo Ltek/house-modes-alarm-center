@@ -124,18 +124,6 @@ export const commonStyle = css`
   a:visited {
     color: var(--primary-color);
   }
-  mwc-tab {
-    --mdc-tab-color-default: var(--secondary-text-color);
-    --mdc-tab-text-label-color-default: var(--secondary-text-color);
-  }
-  mwc-tab ha-icon {
-    --mdc-icon-size: 20px;
-  }
-  mwc-tab.disabled {
-    --mdc-theme-primary: var(--disabled-text-color);
-    --mdc-tab-color-default: var(--disabled-text-color);
-    --mdc-tab-text-label-color-default: var(--disabled-text-color);
-  }
 
   ha-card hm-settings-row:first-child,
   ha-card hm-settings-row:first-of-type {
@@ -148,7 +136,7 @@ export const commonStyle = css`
 `;
 
 export const dialogStyle = css`
-  /* mwc-dialog (ha-dialog) styles */
+  /* ha-dialog styles */
   ha-dialog {
     --mdc-dialog-min-width: 400px;
     --mdc-dialog-max-width: 600px;

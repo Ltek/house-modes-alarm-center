@@ -45,6 +45,7 @@ from .ext_alerts import ALERT_COMMANDS, async_sync_blueprint
 from .ext_status import STATUS_COMMANDS
 from .panel_link import PanelLinkManager
 from .references import REFERENCE_COMMANDS
+from .entity_refs import EntityRefs
 from .house_modes import HouseModeManager
 from .alert_offers import OFFER_COMMANDS
 from .ext_house_ws import HOUSE_COMMANDS, register_house_service
@@ -86,6 +87,7 @@ class ExtManager:
         self.locks = LockManager(hass, self)
         self.recorder = ActivityRecorder(hass, self)
         self.notifier = HouseNotifier(hass, self)
+        self.entity_refs = EntityRefs(hass, self)
 
     def backup_settings(self) -> dict[str, Any]:
         """Settings shown on the backup page."""
@@ -569,9 +571,11 @@ async def async_setup_ext(hass: HomeAssistant, store) -> None:
             manager = ExtManager(hass, store)
             await manager.extras.async_load()
             hass.data[DATA_EXT] = manager
+            manager.entity_refs.async_start()
 
             @callback
             def _on_stop(_event) -> None:
+                manager.entity_refs.async_stop()
                 manager.rules.async_stop()
                 manager.panel.async_stop()
                 manager.house.async_stop()

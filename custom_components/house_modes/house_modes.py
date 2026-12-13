@@ -351,7 +351,10 @@ class HouseModeManager:
         name = name or entity_id
         if st is None or st.state in ("unavailable", "unknown"):
             reg = er.async_get(self.hass).async_get(entity_id)
-            name += " (disabled)" if reg is not None and reg.disabled_by else " (unavailable)"
+            if reg is None and st is None:
+                name += " (no longer exists)"
+            else:
+                name += " (disabled)" if reg is not None and reg.disabled_by else " (unavailable)"
         return name
 
     async def _apply(self, target: dict, source: str, bypass: bool = False) -> dict[str, Any]:

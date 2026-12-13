@@ -14,6 +14,16 @@ Restart Home Assistant after the update.
   always tries; once the sensor closes, automatic requests go through again. (2026-12-13: a phone hopping between
   zones made the "everyone away" automation ask for Away five times in an hour; each try failed on the same motion
   sensor and sent three notifications.)
+- **Entity renames are followed.** When an entity ID is changed in Home Assistant (Settings → Entities, or a
+  script), House Modes replaces the old ID with the new one everywhere in its configuration: zones (settings kept),
+  sensor groups, Alarm events, House Modes (readiness lists, Script Actions, helpers), the panel link (mirrors,
+  bypass helper, zone actions) and lock links. Home Assistant reports the old and new ID, so nothing is guessed.
+  A backup is made first; renames made in a burst are applied together, and wait while the alarm is armed. Event:
+  `house_modes_entities_renamed`.
+- **Missing entities are shown.** The status strip has an error for every entity the configuration uses that no
+  longer exists, with the likely replacement (e.g. a zone renamed before this build). Arming messages say
+  "(no longer exists)" for such a zone instead of reporting it open. (2026-12-13: a zone still pointed at
+  `binary_sensor.front_entry_motion_sensor_occupancy` after it was renamed, so Away could not arm.)
 - **Stuck motion sensors no longer keep the alarm from arming.** A motion / occupancy zone that has been on for more
   than 4 minutes without any change (most reset within 3) counts as stuck: the alarm arms without it, as if
   *Allow open initially* were on, and watches it again from its next change, so real motion after it resets still

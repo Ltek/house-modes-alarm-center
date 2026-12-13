@@ -174,6 +174,16 @@ def collect(hass: HomeAssistant) -> list[dict[str, Any]]:  # noqa: PLR0915
                               + " Physical Panel → Match the alarm's exit times.",
                               "/house_modes/panel"))
 
+    def missing() -> None:
+        refs = getattr(ext, "entity_refs", None)
+        for item in refs.missing() if refs else []:
+            eid, hint = item["entity_id"], item["suggestion"]
+            out.append(_w(f"missing_entity:{eid}", "error", f"{eid} no longer exists",
+                          "The configuration still uses it (a zone counts as not ready, so arming fails). "
+                          + (f"Renamed to {hint}? " if hint else "")
+                          + "Point the zone or setting at the new entity; renames made from now on are followed "
+                          "by themselves.", "/house_modes/zones", suggestion=hint))
+
     def stuck() -> None:
         from .sensors import stuck_minutes  # noqa: PLC0415
 
@@ -228,7 +238,7 @@ def collect(hass: HomeAssistant) -> list[dict[str, Any]]:  # noqa: PLR0915
             out.append(_w("rules", "warn", f"{n} zone rule change{'s' if n != 1 else ''} pending",
                           "Review and apply them on Zones.", "/house_modes/zones"))
 
-    for fn in (alarmo, links, stuck, automations, house, rules):
+    for fn in (alarmo, links, missing, stuck, automations, house, rules):
         guard(fn)
     out.sort(key=lambda w: w["level"] != "error")
     return out

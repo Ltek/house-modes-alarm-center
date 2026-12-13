@@ -17,11 +17,14 @@ def sensor_label(hass, entity_id: str) -> str:
     from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
 
     st = hass.states.get(entity_id)
+    ent = er.async_get(hass).async_get(entity_id)
     name = st.attributes.get("friendly_name") if st else None
-    if not name and (ent := er.async_get(hass).async_get(entity_id)) is not None:
+    if not name and ent is not None:
         name = ent.name or ent.original_name
     name = name or entity_id
-    if st is None or st.state in ("unavailable", "unknown"):
+    if st is None and ent is None:
+        name += " (no longer exists)"
+    elif st is None or st.state in ("unavailable", "unknown"):
         name += " (unavailable)"
     return name
 

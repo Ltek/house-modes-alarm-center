@@ -495,7 +495,7 @@ async def test_failed_arm_is_not_retried_by_a_timer(hass: Any, hass_storage: Any
     assert mgr.settings["current"] == "disarmed"
     assert mgr.settings["pending"] == [], "a timer goes back to the mode that just failed to arm"
     assert len(sent) == 1 and sent[0]["name"] == "Stay"
-    assert "cover.gdo1_garage_door (unavailable)" in sent[0]["reason"]
+    assert "cover.gdo1_garage_door (no longer exists)" in sent[0]["reason"]  # not in this test HA at all
 
 
 async def test_disarm_during_exit_delay_keeps_the_timer(hass: Any, hass_storage: Any, tmp_path: Any) -> None:

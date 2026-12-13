@@ -4,6 +4,15 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.13.113 — 2026-12-13
+
+Restart Home Assistant after the update.
+
+- **Smart Repeating Alerts blueprint 2026.12.13.48:** no "resolved" notification for an alert that never ran.
+  After a restart, alerts with a Resolution Trigger (e.g. "CO cleared", "Fire cleared") sent their resolution
+  notification because the sensor came back from unavailable as off. Now it is only sent when an alert was really
+  running. The integration updates the blueprint on restart; your alerts need no changes.
+
 ## v2026.12.13.112 — 2026-12-13
 
 Restart Home Assistant after the update.

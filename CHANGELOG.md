@@ -4,6 +4,17 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.13.112 — 2026-12-13
+
+Restart Home Assistant after the update.
+
+- **Fire, Panic and Panel trouble alerts work.** The Smart Repeating Alerts blueprint (now 2026.12.13.47) copied the
+  alert triggers into `trigger_variables`, where Home Assistant can't read states. The alerts made by
+  *Alarm & panel alerts* for Fire, Panic and Panel trouble trigger on the keypad sensor's attributes with
+  `state_attr()`, so they failed and **never sent anything** (Spook: "uses template functions where they cannot
+  work"). The other alerts (Alarm triggered, Failed to arm, Panel didn't respond, your door and camera alerts) were
+  not affected. On restart the integration updates the blueprint; the alerts need no changes.
+
 ## v2026.12.13.111 — 2026-12-13
 
 Restart Home Assistant after the update.

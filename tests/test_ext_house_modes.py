@@ -535,3 +535,28 @@ async def test_second_request_during_a_change_is_same(hass: Any, hass_storage: A
     assert res[0]["result"] == "changed"
     assert res[1] == {"result": "same", "mode": "stay"}
     assert [c["mode"] for c in changed] == ["stay"], changed
+
+
+async def test_automatic_retry_skipped_while_still_open(hass: Any, hass_storage: Any, tmp_path: Any) -> None:
+    """2026-12-13: presence asked for Away five times in an hour; each failed on the same open sensor.
+
+    After a failed arm, an automatic request for that House Mode is skipped while the sensor is still open; a
+    manual request still tries, and once the sensor closes the automatic request goes through.
+    """
+    mgr = await _setup(hass, hass_storage, tmp_path)
+    failed = []
+    hass.bus.async_listen("house_modes_house_mode_failed", lambda e: failed.append(e.data))
+    hass.states.async_set("binary_sensor.gf_window_1", "on", {"friendly_name": "Kitchen Window"})
+    await _settle(hass)
+    res = await mgr.async_set_mode("Away", "presence_away")
+    assert res["result"] == "failed"
+    assert len(failed) == 1 and "Open: Kitchen Window" in failed[0]["reason"], failed
+    res = await mgr.async_set_mode("Away", "presence_away")
+    assert res == {"result": "skipped", "reason": "still open: Kitchen Window"}
+    assert len(failed) == 1, "an automatic retry failed (and notified) again"
+    res = await mgr.async_set_mode("Away", "manual")  # a person always gets a try
+    assert res["result"] == "failed" and len(failed) == 2
+    hass.states.async_set("binary_sensor.gf_window_1", "off", {"friendly_name": "Kitchen Window"})
+    await _settle(hass)
+    res = await mgr.async_set_mode("Away", "presence_away")
+    assert res["result"] == "changed"

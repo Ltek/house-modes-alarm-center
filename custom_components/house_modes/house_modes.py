@@ -47,6 +47,10 @@ EVENT_CHANGED = "house_modes_house_mode_changed"
 EVENT_FAILED = "house_modes_house_mode_failed"
 EVENT_BLOCKED = "house_modes_house_mode_blocked"
 ARM_TIMEOUT = 180
+# requests that aren't a person at a keypad or a screen: not repeated while a failed arm's sensors are still open
+AUTO_SOURCES = ("automation", "schedule", "presence_away", "presence_home", "timer")
+RETRY_AFTER_FAILURE = 15 * 60
+OPEN_STATES = ("on", "open", "opening", "unlocked", "unavailable", "unknown")
 
 
 
@@ -91,6 +95,7 @@ class HouseModeManager:
         self.shadow_log = HouseShadow(self)
         self.last_result: dict[str, Any] | None = None
         self._changing: str | None = None  # mode id while a change is being applied
+        self._last_failure: dict[str, Any] | None = None  # {"mode", "at", "open"}: the last House Mode that failed
 
     @property
     def shadow(self) -> bool:
@@ -214,7 +219,7 @@ class HouseModeManager:
         }
         async_dispatcher_send(self.hass, SIGNAL_HOUSE)
 
-    async def _set_mode(  # noqa: PLR0911
+    async def _set_mode(  # noqa: PLR0911, PLR0912
         self,
         ref: str,
         source: str = "manual",
@@ -231,6 +236,9 @@ class HouseModeManager:
             raise HouseModeError(f"unknown House Mode '{ref}'")
         if settings["current"] == target["id"]:
             return {"result": "same", "mode": target["id"]}
+        if not force and (why := self._still_failing(target, source)):
+            _LOGGER.info("House Mode %s not tried again (%s): %s", target["name"], source, why)
+            return {"result": "skipped", "reason": why}
         if self.shadow:
             return await self.shadow_log.request(target, source, force=force, replay_delay=replay_delay)
 
@@ -299,6 +307,42 @@ class HouseModeManager:
         mode = find_mode(s, ref)
         return mode["name"] if mode else None
 
+    def _still_failing(self, target: dict, source: str) -> str | None:
+        """An automatic request for a House Mode that just failed to arm, while what blocked it is still open.
+
+        2026-12-13: a phone hopping between zones made the "everyone away" automation ask for Away five times in an
+        hour; each try failed on the same motion sensor and sent three notifications. Manual, lock and keypad
+        requests always try.
+        """
+        last = self._last_failure
+        if source not in AUTO_SOURCES or not last or last["mode"] != target["id"]:
+            return None
+        if time.time() - last["at"] > RETRY_AFTER_FAILURE:
+            return None
+        still = [e for e in last["open"] if (st := self.hass.states.get(e)) is not None and st.state in OPEN_STATES]
+        if not still:
+            return None
+        return "still open: " + ", ".join(self._name(e) for e in still)
+
+    def _by_entity_id(self, entity_id: str):
+        data = self.hass.data.get("house_modes") or {}
+        ents = [*(data.get("areas") or {}).values(), data.get("master")]
+        return next((e for e in ents if e is not None and e.entity_id == entity_id), None)
+
+    def _alarm_name(self, entity_id: str) -> str:
+        st = self.hass.states.get(entity_id)
+        return (st.attributes.get("friendly_name") if st else None) or entity_id
+
+    def _open_sensors(self, entity_ids: list[str]) -> list[str]:
+        """The sensors that kept these alarm entities (from _drive) from arming: their open_sensors."""
+        out: list[str] = []
+        for eid in entity_ids:
+            ent = self._by_entity_id(eid)
+            for e in getattr(ent, "open_sensors", None) or {}:
+                if e not in out:
+                    out.append(e)
+        return out
+
     def _name(self, entity_id: str) -> str:
         st = self.hass.states.get(entity_id)
         name = st.attributes.get("friendly_name") if st else None
@@ -317,6 +361,7 @@ class HouseModeManager:
         try:
             failed = await self._drive(target["targets"], bypass)
             if failed:
+                opened = self._open_sensors(failed)  # before an undo clears them
                 policy = target["on_failure"]
                 prev = find_mode(settings, settings["current"])
                 if policy == "undo":
@@ -325,13 +370,17 @@ class HouseModeManager:
                     )
                 elif policy == "previous" and prev:
                     await self._drive(prev["targets"])
-                reason = "Did not arm: " + ", ".join(failed) + f" (on failure: {policy})"
+                self._last_failure = {"mode": target["id"], "at": time.time(), "open": opened}
+                names = ", ".join(self._name(e) for e in opened)
+                what = ", ".join(self._alarm_name(k) for k in failed)
+                reason = f"Did not arm {what}" + (f". Open: {names}" if names else "") + f" (on failure: {policy})"
                 self._event(EVENT_FAILED, target, source, failed=failed, policy=policy, reason=reason)
                 await self._send("failed", target, source, reason=reason,
                                  args={"retry": target["id"], "force_arm": target["id"]})
                 if policy == "keep":
                     await self._record(None, source, result="failed")
                 return {"result": "failed", "failed": failed, "policy": policy}
+            self._last_failure = None
             await self._record(target["id"], source)
             return {"result": "changed", "mode": target["id"]}
         finally:

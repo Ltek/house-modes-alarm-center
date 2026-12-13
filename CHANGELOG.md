@@ -4,6 +4,24 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.13.111 — 2026-12-13
+
+Restart Home Assistant after the update.
+
+- **A House Mode that failed to arm isn't asked for again and again.** After a failed arm, an automatic request
+  (presence, schedule, timer, automation) for the same House Mode is skipped for 15 minutes while the sensor that
+  blocked it is still open, with no new notifications. A request from a person (screen, card, lock or panel keypad)
+  always tries; once the sensor closes, automatic requests go through again. (2026-12-13: a phone hopping between
+  zones made the "everyone away" automation ask for Away five times in an hour; each try failed on the same motion
+  sensor and sent three notifications.)
+- **Failure messages name the sensor.** *House Mode … failed* now says e.g. "Did not arm House Modes & Alarm Center
+  Master. Open: Front Entry Motion" instead of the alarm entity's ID, and the `house_modes_failed_to_arm` event
+  carries the sensors' display names (`names`).
+- **Alarm & panel alerts → Failed to arm:** alerts only on the alarm's own refusal (a failed House Mode already has
+  its own notification, so one failure sent two alerts), names the sensor from the event (it could show
+  "Open: None"), repeats up to 3 times instead of 6, and also stops when the House Mode changes. Alerts made with an
+  earlier build keep their old settings: delete *Repeating Alert - Failed to arm* and create it again.
+
 ## v2026.12.11.110 — 2026-12-11
 
 Restart Home Assistant after the update.

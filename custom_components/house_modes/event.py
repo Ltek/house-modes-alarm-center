@@ -11,6 +11,20 @@ from . import const
 _LOGGER = logging.getLogger(__name__)
 
 
+
+def sensor_label(hass, entity_id: str) -> str:
+    """The sensor's name for messages: friendly name (or the registry name, or the entity ID), "(unavailable)" if so."""
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    st = hass.states.get(entity_id)
+    name = st.attributes.get("friendly_name") if st else None
+    if not name and (ent := er.async_get(hass).async_get(entity_id)) is not None:
+        name = ent.name or ent.original_name
+    name = name or entity_id
+    if st is None or st.state in ("unavailable", "unknown"):
+        name += " (unavailable)"
+    return name
+
 class EventHandler:
     """Class to handle events from the alarm and fire HA events."""
 
@@ -63,8 +77,10 @@ class EventHandler:
                 },
             )
             if "open_sensors" in data:
-                data["sensors"] = list(data["open_sensors"].keys())
+                data["sensors"] = list((data["open_sensors"] or {}).keys())
                 del data["open_sensors"]
+                # display names, so a message needs no state lookups (2026-12-13: "Open: None")
+                data["names"] = [sensor_label(self.hass, e) for e in data["sensors"]]
 
             self.hass.bus.async_fire("house_modes_failed_to_arm", data)
 

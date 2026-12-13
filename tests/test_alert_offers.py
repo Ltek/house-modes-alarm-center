@@ -79,10 +79,15 @@ async def test_created_alert_runs_and_clears(hass: Any, hass_storage: Any, hass_
     assert await async_setup_component(hass, "automation", {"automation": [{"id": "fta", **cfgs["failed_to_arm"]}]})
     await hass.async_block_till_done()
     assert hass.states.get("automation.repeating_alert_failed_to_arm").state == "on"
-    hass.bus.async_fire("house_modes_failed_to_arm", {"reason": "open_sensors", "sensors": ["binary_sensor.front_door"]})
+    data = {"reason": "open_sensors", "sensors": ["binary_sensor.front_door"], "names": ["Front Entry Motion"]}
+    hass.bus.async_fire("house_modes_failed_to_arm", data)
     await _spin(hass)
     msgs = [c.data.get("message") for c in sent]
-    assert msgs and "Open:" in msgs[0], msgs
+    assert msgs == ["Open: Front Entry Motion"], msgs
+    # a failed House Mode alone doesn't alert again: it has its own "House Mode … failed" notification
+    inp = cfgs["failed_to_arm"]["use_blueprint"]["input"]
+    assert [t["event_type"] for t in inp["alert_trigger"]] == ["house_modes_failed_to_arm"]
+    assert "house_modes_house_mode_changed" in [t["event_type"] for t in inp["clear_trigger"]]
     hass.bus.async_fire("house_modes_command_success", {"action": "arm"})
     await _spin(hass)
     assert any(c.data.get("message") == "clear_notification" for c in sent), [c.data for c in sent]

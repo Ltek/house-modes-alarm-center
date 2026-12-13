@@ -85,7 +85,7 @@ async def test_failed_to_arm_event_fired_when_sensor_blocks_arming(
         await hass.async_block_till_done()
 
         # Set sensor to "on" (open) to block arming
-        hass.states.async_set(BLOCKING_SENSOR, "on")
+        hass.states.async_set(BLOCKING_SENSOR, "on", {"friendly_name": "Blocking Door"})
         await hass.async_block_till_done()
 
         # Clear any events from setup
@@ -119,6 +119,7 @@ async def test_failed_to_arm_event_fired_when_sensor_blocks_arming(
         assert event_data["area_id"] == AREA_ID, (
             f"Expected area_id '{AREA_ID}', got {event_data.get('area_id')}"
         )
+        assert event_data["names"] == ["Blocking Door"], event_data  # display names for messages
         assert BLOCKING_SENSOR in event_data["sensors"], (
             f"Expected {BLOCKING_SENSOR} in sensors list, "
             f"got {event_data.get('sensors')}"

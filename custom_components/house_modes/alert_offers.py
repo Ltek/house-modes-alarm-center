@@ -42,9 +42,9 @@ OFFERS: dict[str, dict[str, Any]] = {
     },
     "failed_to_arm": {
         "title": "⚠️ Failed to arm",
-        "text": "Arming was refused (open zones, a code problem) or a House Mode could not arm. Repeats every 10 "
-                "minutes until the alarm is armed or disarmed.",
-        "needs": "alarm", "critical": False, "every": 10, "max": 6, "disarm": False,
+        "text": "The alarm refused to arm (open zones, a code problem). Repeats every 10 minutes, up to 3 times, until "
+                "the alarm is armed or disarmed or the House Mode changes.",
+        "needs": "alarm", "critical": False, "every": 10, "max": 3, "disarm": False,
     },
     "panel_not_responding": {
         "title": "📟 Panel didn't respond",
@@ -155,14 +155,16 @@ def _triggers(hass: HomeAssistant, oid: str) -> tuple[list[dict], list[dict], st
             "{% endif %}.",
         )
     if oid == "failed_to_arm":
+        # Only the alarm's own refusal: a House Mode that failed already has its "House Mode … failed" notification,
+        # and the two together sent one message twice (2026-12-13). Cleared by any arm / disarm or House Mode change.
         return (
-            [{"trigger": "event", "event_type": "house_modes_failed_to_arm"},
-             {"trigger": "event", "event_type": "house_modes_house_mode_failed"}],
-            [{"trigger": "event", "event_type": "house_modes_command_success"}],
+            [{"trigger": "event", "event_type": "house_modes_failed_to_arm"}],
+            [{"trigger": "event", "event_type": "house_modes_command_success"},
+             {"trigger": "event", "event_type": "house_modes_house_mode_changed"}],
             "{% set d = trigger.event.data %}"
-            "{% if d.sensors is defined %}Open: {% for e in d.sensors %}{{ state_attr(e, 'friendly_name') or e }}"
-            "{{ ' (unavailable)' if states(e) in ['unavailable', 'unknown'] }}{{ ', ' if not loop.last }}{% endfor %}"
-            "{% elif d.reason is defined and d.name is defined %}House Mode {{ d.name }}: {{ d.reason }}"
+            "{% if d.names is defined and d.names %}Open: {{ d.names | join(', ') }}"
+            "{% elif d.sensors is defined and d.sensors %}Open: {% for e in d.sensors %}"
+            "{{ state_attr(e, 'friendly_name') or e }}{{ ', ' if not loop.last }}{% endfor %}"
             "{% else %}{{ (d.reason | default('refused')) | replace('_', ' ') }}{% endif %}",
         )
     if oid == "panel_not_responding":

@@ -14,6 +14,15 @@ Restart Home Assistant after the update.
   always tries; once the sensor closes, automatic requests go through again. (2026-12-13: a phone hopping between
   zones made the "everyone away" automation ask for Away five times in an hour; each try failed on the same motion
   sensor and sent three notifications.)
+- **Stuck motion sensors no longer keep the alarm from arming.** A motion / occupancy zone that has been on for more
+  than 4 minutes without any change (most reset within 3) counts as stuck: the alarm arms without it, as if
+  *Allow open initially* were on, and watches it again from its next change, so real motion after it resets still
+  sets the alarm off. You get a message ("Armed away without a stuck sensor: Front Entry Motion: on without a change
+  for 77 min") on the House Mode notification phones (when *Blocked* notifications are on), it is in Activity, and
+  the status strip shows a stuck sensor at any time. A zone can have its own time (Zones → the zone → *Stuck
+  after*; 0 = never). Motion that started less than 4 minutes ago still blocks arming, as before. (2026-12-13:
+  Front Entry Motion stayed on for over an hour with nobody home, and Away never armed.) New event:
+  `house_modes_stuck_sensor`.
 - **Failure messages name the sensor.** *House Mode … failed* now says e.g. "Did not arm House Modes & Alarm Center
   Master. Open: Front Entry Motion" instead of the alarm entity's ID, and the `house_modes_failed_to_arm` event
   carries the sensors' display names (`names`).

@@ -190,6 +190,7 @@ class ActivityRecorder:
             bus.async_listen("zwave_js_notification", self._on_zwave),
             bus.async_listen("house_modes_keypad_used", self._on_named_event),
             bus.async_listen("house_modes_failed_to_arm", self._on_named_event),
+            bus.async_listen("house_modes_stuck_sensor", self._on_named_event),
             bus.async_listen("house_modes_command_success", self._on_named_event),
             bus.async_listen("house_modes_house_mode_changed", self._on_named_event),
             bus.async_listen("house_modes_house_mode_blocked", self._on_named_event),
@@ -436,6 +437,10 @@ class ActivityRecorder:
             else:
                 why = f"{d.get('reason')} {list(d.get('sensors') or [])}"
                 self.add("alarm", f"Alarm failed to arm: {why}", starter=True)
+            return
+        if et == "house_modes_stuck_sensor":
+            what = ", ".join(f"{n} ({m} min)" for n, m in zip(d.get("names") or [], d.get("minutes") or []))
+            self.add("alarm", f"Armed {d.get('arm_mode')} without a stuck sensor: {what}")
             return
         if et == "house_modes_ext_panel":
             self.add("link", f"panel link: {d.get('type')} {d.get('zones') or ''}".strip())

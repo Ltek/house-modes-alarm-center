@@ -118,6 +118,8 @@ export type HmSensor = {
   /** entry delay per arm mode; wins over entry_delay in that mode */
   entry_delay_modes?: Partial<Record<EArmModes, number>> | null;
   delay_on: number | null;
+  /** motion zones: minutes on without a change before it counts as stuck (null = 4, 0 = never) */
+  stuck_after?: number | null;
 };
 
 export type HmUser = {

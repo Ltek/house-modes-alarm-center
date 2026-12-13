@@ -115,6 +115,8 @@ class SensorEntry:
     # entry delay per arm mode ({"armed_home": 120}); wins over entry_delay in that mode
     entry_delay_modes = attr.ib(type=dict, factory=dict)
     delay_on = attr.ib(type=int, default=None)
+    # motion zones: minutes "on" without a change after which the sensor counts as stuck (None = default, 0 = never)
+    stuck_after = attr.ib(type=int, default=None)
 
 
 def sensor_dict(entry: SensorEntry) -> dict:
@@ -122,6 +124,8 @@ def sensor_dict(entry: SensorEntry) -> dict:
     out = attr.asdict(entry)
     if not out.get("entry_delay_modes"):
         out.pop("entry_delay_modes", None)
+    if out.get("stuck_after") is None:
+        out.pop("stuck_after", None)
     return out
 
 

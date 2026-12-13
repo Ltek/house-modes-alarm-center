@@ -96,6 +96,13 @@ export const ZONE_HELP: Record<string, HelpEntry> = {
       'Night, when people are home and the phones do not disarm on arrival, and 60 s in Away. Wins over the ' +
       'override above in that mode; empty uses the override, then the partition.',
   },
+  stuck_after: {
+    title: 'Stuck after',
+    text:
+      'Motion zones: when the sensor has been on this many minutes without any change, it counts as stuck (most ' +
+      'reset within 3 minutes). The alarm then arms without it, says so, and watches it again from its next ' +
+      'change. Empty = 4 minutes; 0 = never (it blocks arming however long it is on).',
+  },
   delay_on: {
     title: 'Delay on',
     text:

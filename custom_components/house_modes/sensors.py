@@ -1,6 +1,7 @@
 # Modified from Alarmo (github.com/nielsfaber/alarmo, Apache License 2.0) for House Modes & Alarm Center; see NOTICE.
 """Sensor handling for House Modes & Alarm Center integration."""
 
+import time
 import logging
 import datetime
 from types import SimpleNamespace
@@ -52,6 +53,10 @@ ATTR_NEW_ENTITY_ID = "new_entity_id"
 ATTR_ENTRY_DELAY = "entry_delay"
 ATTR_ENTRY_DELAY_MODES = "entry_delay_modes"
 ATTR_DELAY_ON = "delay_on"
+ATTR_STUCK_AFTER = "stuck_after"
+# A motion / occupancy sensor "on" this long without any change is taken as stuck (most reset within 3 minutes)
+DEFAULT_STUCK_MINUTES = 4
+EVENT_STUCK = "house_modes_stuck_sensor"
 
 # ext: a cover (garage door, gate) that is opening or closing is not shut
 SENSOR_STATES_OPEN = [STATE_ON, STATE_OPEN, LockState.UNLOCKED, "opening", "closing"]
@@ -128,6 +133,18 @@ def sensor_state_allowed(state, sensor_config, alarm_state):  # noqa: PLR0911
         return True
 
 
+
+def stuck_minutes(sensor_config: dict, state) -> int | None:
+    """Minutes a motion sensor has been on without a change, when that is past its stuck time; else None."""
+    if sensor_config.get("type") != SENSOR_TYPE_MOTION or state is None:
+        return None
+    limit = sensor_config.get(ATTR_STUCK_AFTER)
+    limit = DEFAULT_STUCK_MINUTES if limit is None else int(limit)
+    if limit <= 0:
+        return None
+    minutes = (dt_util.utcnow() - state.last_changed).total_seconds() / 60
+    return int(minutes) if minutes >= limit else None
+
 class SensorHandler:
     """Class to handle sensors for the alarm."""
 
@@ -139,6 +156,7 @@ class SensorHandler:
         # active_sensors_for_alarm_state() before that point.
         self._config = {}
         self.hass = hass
+        self._stuck_reported: dict = {}
         self._state_listener = None
         self._subscriptions = []
         self._arm_timers = {}
@@ -311,6 +329,7 @@ class SensorHandler:
         sensors_list = self.active_sensors_for_alarm_state(area_id, target_state)
         open_sensors = {}
         bypassed_sensors = []
+        stuck: dict[str, int] = {}
 
         alarm_state = target_state
         if use_delay and alarm_state in const.ARM_MODES:
@@ -339,10 +358,41 @@ class SensorHandler:
                 elif sensor_config[ATTR_ALLOW_OPEN] and sensor_state == STATE_OPEN:
                     # sensor is permitted to be open during/after arming
                     continue
+                elif sensor_state == STATE_OPEN and (minutes := stuck_minutes(sensor_config, state)) is not None:
+                    # a motion sensor "on" for a long time without a change: stuck, not someone moving. Arm without
+                    #   it, as with "allow open": it is watched again from its next change (2026-12-13)
+                    stuck[entity] = minutes
+                    continue
                 else:
                     open_sensors[entity] = sensor_state
 
+        if stuck and target_state in const.ARM_MODES and not open_sensors:
+            self._report_stuck(area_id, target_state, stuck)
         return (open_sensors, bypassed_sensors)
+
+    def _report_stuck(self, area_id: str, target_state: str, stuck: dict[str, int]) -> None:
+        """Arming without stuck sensors: one event per arming (the check runs again at the end of the exit delay)."""
+        from .event import sensor_label  # noqa: PLC0415
+
+        key = (area_id, target_state, tuple(sorted(stuck)))
+        now = time.monotonic()
+        if self._stuck_reported.get(key, 0) > now - 600:
+            return
+        self._stuck_reported = {k: v for k, v in self._stuck_reported.items() if v > now - 600}
+        self._stuck_reported[key] = now
+        alarm_entity = self.hass.data[const.DOMAIN]["areas"].get(area_id)
+        _LOGGER.warning("Arming %s without stuck sensor(s): %s", area_id, ", ".join(stuck))
+        self.hass.bus.async_fire(
+            EVENT_STUCK,
+            {
+                "area_id": area_id,
+                "entity_id": getattr(alarm_entity, "entity_id", None),
+                "arm_mode": target_state,
+                "sensors": list(stuck),
+                "names": [sensor_label(self.hass, e) for e in stuck],
+                "minutes": [stuck[e] for e in stuck],
+            },
+        )
 
     def get_entry_delay_for_trigger(
         self, open_sensors: dict[str, str], area_id: str, arm_mode: str

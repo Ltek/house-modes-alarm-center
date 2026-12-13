@@ -588,6 +588,7 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
       'entry_delay',
       'entry_delay_modes',
       'delay_on',
+      'stuck_after',
       'group',
     ];
     return html`
@@ -681,7 +682,7 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
     const optionIcons = OPTION_ICONS.filter(([f]) => s[f]);
     const instant = !s.always_on && s.use_entry_delay === false;
     const tripChanged = !!this.panel && (this.panel.settings.zone_trip[id] || null) !== (this.tripDraft[id] || null);
-    const optsChanged = tripChanged || [...OPTION_ICONS.map(o => o[0]), 'use_entry_delay', 'use_exit_delay', 'entry_delay', 'entry_delay_modes', 'delay_on', 'auto_bypass_modes', 'group', 'enabled'].some(f =>
+    const optsChanged = tripChanged || [...OPTION_ICONS.map(o => o[0]), 'use_entry_delay', 'use_exit_delay', 'entry_delay', 'entry_delay_modes', 'delay_on', 'stuck_after', 'auto_bypass_modes', 'group', 'enabled'].some(f =>
       this.draft.isFieldChanged(id, f)
     );
     const colspan = modes.length + (this.multiPartition ? 9 : 8);
@@ -826,6 +827,22 @@ export class AlarmViewSensorTable extends SubscribeMixin(LitElement) {
               ${numberField('entry_delay', 'Entry delay override', 300)}
               ${s.use_entry_delay !== false && !s.always_on ? this.renderModeDelays(id, s, removed, changed('entry_delay_modes')) : nothing}
               ${numberField('delay_on', 'Delay on', 600)}
+              ${s.type === 'motion'
+                ? html`<div class="field ${changed('stuck_after')}" title=${helpText('stuck_after')}>
+                    <hm-slider
+                      .label=${'Stuck after'}
+                      .value=${s.stuck_after === undefined ? null : s.stuck_after}
+                      .min=${0}
+                      .max=${120}
+                      .unit=${'min'}
+                      .onValue=${4}
+                      optional
+                      offText="default (4 min)"
+                      ?disabled=${removed}
+                      @value-changed=${(e: CustomEvent) => this.setField(id, 'stuck_after', e.detail.value)}
+                    ></hm-slider>
+                  </div>`
+                : nothing}
               <label class="field ${changed('group')}" title=${helpText('group')}>
                 <span>Cross-zone group</span>
                 <select aria-label="Cross-zone group" ?disabled=${removed} @change=${(e: any) => this.setField(id, 'group', e.target.value || null)}>

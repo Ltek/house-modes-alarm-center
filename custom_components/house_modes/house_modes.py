@@ -749,6 +749,7 @@ class HouseModeManager:
             self._unsubs.append(
                 self.hass.bus.async_listen("zwave_js_notification", self._on_lock)
             )
+        self._unsubs.append(self.hass.bus.async_listen("house_modes_stuck_sensor", self._on_stuck))
         if shadow:
             self.shadow_log.start()
             return
@@ -788,6 +789,21 @@ class HouseModeManager:
                 arm_failed = {"mode": cur, "open": open_sensors}
             self.hass.async_create_task(
                 self._record(derived, "external", result="external", arm_failed=arm_failed)
+            )
+
+    @callback
+    def _on_stuck(self, event: Event) -> None:
+        """The alarm armed without a motion sensor that seems stuck: tell the House Mode notification phones."""
+        if self.shadow:
+            return
+        d = event.data
+        parts = [f"{n}: on without a change for {m} min" for n, m in zip(d.get("names") or [], d.get("minutes") or [])]
+        mode = (d.get("arm_mode") or "").replace("armed_", "").replace("_", " ")
+        msg = "; ".join(parts) + ". Probably stuck; it is watched again from its next change."
+        notifier = getattr(self.ext, "notifier", None)
+        if notifier is not None:
+            self.hass.async_create_task(
+                notifier.async_send_text(f"Armed {mode} without a stuck sensor", msg), "house_modes_stuck_notify"
             )
 
     @callback

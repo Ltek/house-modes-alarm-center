@@ -198,6 +198,7 @@ SENSOR_FIELDS_SCHEMA = {
     vol.Optional("entry_delay"): _opt_int,
     vol.Optional("entry_delay_modes"): vol.Any(None, {vol.In(const.ARM_MODES): _secs}),
     vol.Optional("delay_on"): _opt_int,
+    vol.Optional("stuck_after"): _opt_int,
 }
 
 SENSOR_SCHEMA = vol.Schema(

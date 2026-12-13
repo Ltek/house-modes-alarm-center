@@ -41,6 +41,7 @@ export const EDITABLE_FIELDS = [
   'entry_delay',
   'entry_delay_modes',
   'delay_on',
+  'stuck_after',
   'group',
 ];
 

@@ -240,6 +240,7 @@ class HouseModesSensorView(HomeAssistantView):
                 vol.Optional(ATTR_ENTRY_DELAY): vol.Any(cv.positive_int, None),
                 vol.Optional(ATTR_ENTRY_DELAY_MODES): vol.Any(None, {vol.In(const.ARM_MODES): cv.positive_int}),
                 vol.Optional(ATTR_DELAY_ON): vol.Any(cv.positive_int, None),
+                vol.Optional("stuck_after"): vol.Any(cv.positive_int, None),
                 vol.Optional(ATTR_NEW_ENTITY_ID): cv.string,
             }
         )

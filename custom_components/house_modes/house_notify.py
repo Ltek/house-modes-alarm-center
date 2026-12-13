@@ -254,6 +254,21 @@ class HouseNotifier:
                 _LOGGER.warning("House Mode notification via %s failed: %s", svc, err)
         return sent
 
+    async def async_send_text(self, title: str, message: str) -> int:
+        """A plain warning (no buttons) to every service, when "blocked" warnings are on. Never raises."""
+        s = self.settings
+        if not (s.get("blocked") or {}).get("enabled"):
+            return 0
+        sent = 0
+        for svc in s["services"]:
+            domain, name = svc.split(".", 1)
+            try:
+                await self.hass.services.async_call(domain, name, {"title": title, "message": message}, blocking=True)
+                sent += 1
+            except Exception as err:
+                _LOGGER.warning("House Mode notification via %s failed: %s", svc, err)
+        return sent
+
     # -------------------------------------------------------------- buttons
 
     async def _allowed(self, event: Event) -> bool:

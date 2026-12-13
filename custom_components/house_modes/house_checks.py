@@ -125,7 +125,7 @@ def selector_missing(hass: HomeAssistant, house: dict) -> list[str]:
 # ------------------------------------------------------------------ all of it
 
 
-def collect(hass: HomeAssistant) -> list[dict[str, Any]]:
+def collect(hass: HomeAssistant) -> list[dict[str, Any]]:  # noqa: PLR0915
     """Every warning, errors first."""
     ext = hass.data.get(DATA_EXT)
     if ext is None:
@@ -174,6 +174,22 @@ def collect(hass: HomeAssistant) -> list[dict[str, Any]]:
                               + " Physical Panel → Match the alarm's exit times.",
                               "/house_modes/panel"))
 
+    def stuck() -> None:
+        from .sensors import stuck_minutes  # noqa: PLC0415
+
+        coord = (hass.data.get("house_modes") or {}).get("coordinator")
+        for eid, cfg in (coord.store.async_get_sensors() if coord else {}).items():
+            st = hass.states.get(eid)
+            if not cfg.get("enabled", True) or st is None or st.state != "on":
+                continue
+            minutes = stuck_minutes(cfg, st)
+            if minutes is not None:
+                name = st.attributes.get("friendly_name") or eid
+                out.append(_w(f"stuck:{eid}", "warn", f"{name} seems stuck",
+                              f"On without a change for {minutes} min. The alarm arms without it (it is watched again "
+                              "from its next change). Check the sensor; a zone's stuck time is in Zones → the zone.",
+                              "/house_modes/zones"))
+
     def automations() -> None:
         if not ext.house.settings["enabled"]:
             return
@@ -212,7 +228,7 @@ def collect(hass: HomeAssistant) -> list[dict[str, Any]]:
             out.append(_w("rules", "warn", f"{n} zone rule change{'s' if n != 1 else ''} pending",
                           "Review and apply them on Zones.", "/house_modes/zones"))
 
-    for fn in (alarmo, links, automations, house, rules):
+    for fn in (alarmo, links, stuck, automations, house, rules):
         guard(fn)
     out.sort(key=lambda w: w["level"] != "error")
     return out

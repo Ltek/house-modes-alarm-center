@@ -4,6 +4,13 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.24.115 — 2026-12-24
+
+Restart Home Assistant after the update.
+
+- **Icon and logo zoomed in:** the house and the name fill more of the tile (about 15 % larger), so they read
+  better at small sizes in Settings → Devices & services and HACS. Same artwork and tile.
+
 ## v2026.12.24.114 — 2026-12-24
 
 Restart Home Assistant after the update.

@@ -123,6 +123,9 @@ async def ws_panel_get(hass, connection, msg):
             # mirrored zones on a panel that cannot report bypasses (Vista via envisalink_new)
             "bypass_unreported": mgr.honeywell_zones(),
             "bypassed": sorted(mgr.bypassed),
+            # Contact ID event entities of the linked panels (envisalink_new 1.3.0+) and their recent reports
+            "cid_entities": dict(mgr.cid.entities),
+            "cid_recent": [{k: v for k, v in r.items()} for r in mgr.cid.recent[-20:]],
             "log": list(mgr.log)[-100:],
             "exit_mismatch": {
                 key: exit_mismatches(_ext(hass), key, link) for key, link in (mgr.settings.get("links") or {}).items()

@@ -22,6 +22,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from . import const, legacy
+from .panel_cid import CidWatcher
 from .panel_config import (
     MASTER_KEY,
     SERVICE_FOR,
@@ -78,6 +79,7 @@ class PanelLinkManager:
         self._bypass_confirm: dict[str, tuple[set[str], set[str]]] = {}
         self.started = False
         self._unsubs: list = []
+        self.cid = CidWatcher(self)
 
     # ---------------------------------------------------------------- settings
 
@@ -130,6 +132,7 @@ class PanelLinkManager:
         self._keypads = self._find_keypads(zones)
         if self._keypads:
             self._unsubs.append(async_track_state_change_event(self.hass, list(self._keypads), self._on_keypad))
+        self.cid.async_start(panels)
         if settings.get("bypass_entity"):
             self._unsubs.append(
                 async_track_state_change_event(self.hass, [settings["bypass_entity"]], self._on_bypass_entity)
@@ -141,6 +144,7 @@ class PanelLinkManager:
         for link in self.links.values():
             link.async_stop()
         self.links = {}
+        self.cid.async_stop()
         while self._unsubs:
             self._unsubs.pop()()
 
@@ -912,7 +916,8 @@ class PanelLink:
         if state == "disarmed":
             self.mgr.clear_bypassed()
         if state == "triggered":
-            self._log("warning", "physical panel is in ALARM")
+            rep = self.mgr.cid.last(("alarm",), within=30)
+            self._log("warning", "physical panel is in ALARM" + (f": {rep['text']}" if rep else ""))
             self.hass.bus.async_fire(
                 EVENT_PANEL,
                 {"type": "triggered", "link": self.key, "panel": self.panel},

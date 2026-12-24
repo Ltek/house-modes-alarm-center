@@ -820,3 +820,67 @@ async def test_trip_phone_message_skipped_with_alarm_alert(hass: Any, hass_stora
     assert hass.states.get(HOUSE_MODES_GF).state == "triggered"
     assert any("Alarm set off by" in c.data["message"] for c in calls["notify"])  # the persistent notification
     assert not phone, "the phones got the link's message as well as the alert"
+
+
+# ------------------------------------------------------------------ Contact ID reports (envisalink_new 1.3.0+)
+
+CID = "event.alarm_contact_id"
+
+
+async def _cid_setup(hass, hass_storage, tmp_path):
+    calls = await _setup(hass, hass_storage, tmp_path)
+    reg = er.async_get(hass)
+    entry_id = reg.async_get(PANEL).config_entry_id
+    made = reg.async_get_or_create("event", "envisalink_new", "abc_event_contact_id",
+                                   suggested_object_id="alarm_contact_id",
+                                   config_entry=hass.config_entries.async_get_entry(entry_id))
+    assert made.entity_id == CID
+    hass.states.async_set(CID, "2026-12-24T10:00:00.000+00:00", {"event_type": "ContactID"})  # restored: ignored
+    await _save(hass, **_link(), panel_users={"3": "Aaron"})
+    return calls
+
+
+def _report(hass, ts: str, code: int, qual: int, label: str, **who) -> None:
+    hass.states.async_set(CID, ts, {"event_type": "ContactID", "Qualifier": qual, "Contact ID": code,
+                                    "Partition": 1, "Label": label, **who})
+
+
+async def test_cid_reports_logged_with_names(hass: Any, hass_storage: Any, tmp_path: Any) -> None:
+    """Disarm by a named user and an alarm on a zone are logged in words and fired as house_modes_panel_cid."""
+    await _cid_setup(hass, hass_storage, tmp_path)
+    mgr = hass.data["house_modes_ext"].panel
+    assert mgr.cid.entities == {CID: PANEL}
+    fired = []
+    hass.bus.async_listen("house_modes_panel_cid", lambda e: fired.append(e.data))
+    _report(hass, "2026-12-24T10:00:01.000+00:00", 401, 1, "AWAY/MAX", User=3)
+    await _settle(hass)
+    hass.states.async_set(WIN, "off", {"zone": 9, "partition": 1, "device_class": "window",
+                                       "friendly_name": "Kitchen Window"})
+    _report(hass, "2026-12-24T10:00:02.000+00:00", 131, 1, "Alarm, Perimeter", Zone=9)
+    await _settle(hass)
+    _report(hass, "2026-12-24T10:00:03.000+00:00", 301, 1, "AC Power", Zone=0)
+    await _settle(hass)
+    log = _log(hass)
+    assert "Panel: disarmed by Aaron (user 3)" in log, log
+    assert "Panel: Alarm, Perimeter, zone 9 (Kitchen Window)" in log, log
+    assert "Panel: AC Power, zone 0" in log, log
+    assert [f["code"] for f in fired] == [401, 131, 301]
+    assert fired[1]["zone_entity"] == WIN and fired[0]["user_name"] == "Aaron"
+
+
+async def test_cid_restore_and_unknown_user(hass: Any, hass_storage: Any, tmp_path: Any) -> None:
+    """A restored state (after a restart) is not a report; an unnamed user is "user N"; arming says how."""
+    await _cid_setup(hass, hass_storage, tmp_path)
+    assert not any(m.startswith("Panel:") for m in _log(hass))
+    _report(hass, "2026-12-24T10:00:01.000+00:00", 441, 3, "STAY/INSTANT", User=5)
+    await _settle(hass)
+    assert "Panel: armed stay by user 5" in _log(hass)
+
+
+async def test_keypad_user_for_house_mode_change(hass: Any, hass_storage: Any, tmp_path: Any) -> None:
+    """A House Mode change made at the keypad gets who made it from the panel's report."""
+    await _cid_setup(hass, hass_storage, tmp_path)
+    house = hass.data["house_modes_ext"].house
+    _report(hass, "2026-12-24T10:00:01.000+00:00", 401, 1, "AWAY/MAX", User=3)
+    await _settle(hass)
+    assert await house._keypad_user() == "Aaron (user 3)"

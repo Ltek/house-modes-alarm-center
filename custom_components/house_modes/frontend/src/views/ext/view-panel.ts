@@ -92,7 +92,7 @@ export class AlarmViewPanel extends LitElement {
       ${tabCard('Physical Panel', 'settings', html`<p>Your alarm panel (e.g. a Vista through Envisalink): the link that keeps it
           and the alarm in step, its keypad on dashboards, its zones and their mirrors, and what zones only Home Assistant
           watches do. The link's log is on the <a href="/house_modes/activity">Activity</a> tab.</p>`, html`
-        ${this.renderLinks()} ${this.renderKeypadInput()}
+        ${this.renderLinks()} ${this.renderKeypadInput()} ${this.renderPanelUsers()}
         <hm-view-mirrors .hass=${this.hass} .narrow=${this.narrow} embedded></hm-view-mirrors>
         <hm-view-ha-zones .hass=${this.hass} .narrow=${this.narrow} embedded></hm-view-ha-zones>`)}
       ${this.dirty
@@ -165,6 +165,59 @@ export class AlarmViewPanel extends LitElement {
                   @change=${(e: any) => set(x => (x.blocked_keys = String(e.target.value).toUpperCase().replace(/[^0-9*#A-D]/g, '')))} /></label>
             </div>`
           : nothing}
+      `)}
+    `;
+  }
+
+  // ------------------------------------------------------------------ panel users (Contact ID reports)
+
+  @state() private newUserNo = '';
+  @state() private newUserName = '';
+
+  private renderPanelUsers() {
+    const ents = Object.keys(this.info!.cid_entities || {});
+    if (!ents.length) return nothing;
+    const users = this.draft!.panel_users || {};
+    const seen = [...new Set((this.info!.cid_recent || []).map(r => r.user).filter((u): u is number => u !== null))];
+    const set = (fn: (u: Record<string, string>) => void) =>
+      this.set(d => {
+        const u = { ...(d.panel_users || {}) };
+        fn(u);
+        d.panel_users = u;
+      });
+    const add = () => {
+      const n = String(parseInt(this.newUserNo, 10));
+      if (n === 'NaN' || !this.newUserName.trim()) return;
+      set(u => (u[n] = this.newUserName.trim()));
+      this.newUserNo = '';
+      this.newUserName = '';
+    };
+    const rows = Object.keys(users).sort((a, b) => +a - +b);
+    return html`
+      ${tabSection('panel-users', 'Panel users', `${rows.length} named · Contact ID reports on`, html`
+        <div class="card-content desc">
+          <p>The panel reports each arm, disarm, alarm and trouble (its <em>Contact ID</em> reports, through
+            <code>${ents.join(', ')}</code>). They go to the Activity log, and a House Mode change made at the panel's keypad
+            says who made it. The panel reports people by their <strong>user number</strong>; give each number a name here.
+            No codes are stored.</p>
+          <p>To find a number: arm or disarm at the keypad with that person's code; the Activity log then says
+            "armed by user 3". Vista: 1 is the installer, 2 the master code, 3 and up are the other users.</p>
+          ${seen.length ? html`<p>Recently reported: ${seen.map(u => `user ${u}${users[String(u)] ? ` (${users[String(u)]})` : ''}`).join(', ')}</p>` : nothing}
+        </div>
+        ${rows.map(
+          n => html`<div class="field-row" style="padding:0 16px 6px">
+            <span style="min-width:70px">User ${n}</span>
+            <input type="text" aria-label=${`Name of user ${n}`} .value=${users[n]} @change=${(e: any) => set(u => (u[n] = String(e.target.value).trim()))} />
+            <button class="link" @click=${() => set(u => delete u[n])}>Remove</button>
+          </div>`
+        )}
+        <div class="field-row" style="padding:0 16px 12px">
+          <input type="number" min="1" max="999" style="width:80px" placeholder="No." aria-label="User number" .value=${this.newUserNo}
+            @input=${(e: any) => (this.newUserNo = e.target.value)} />
+          <input type="text" placeholder="Name" aria-label="Name" .value=${this.newUserName}
+            @input=${(e: any) => (this.newUserName = e.target.value)} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && add()} />
+          <ha-button appearance="plain" ?disabled=${!this.newUserNo || !this.newUserName.trim()} @click=${add}>Add</ha-button>
+        </div>
       `)}
     `;
   }

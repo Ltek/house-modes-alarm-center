@@ -1123,6 +1123,8 @@ export class HouseModesAlarmCenterCardEditor extends LitElement {
       /* Icon sizes (two clear roles; one-off glyphs stay literal). */
       --ltek-icon-sm: 16px;   /* inline / action icons */
       --ltek-icon-lg: 20px;   /* panel-title icons */
+      --ltek-icon-act: 24px;  /* row / panel action icons on integration pages */
+      --ltek-hit: 40px;       /* their round hit area */
       /* Slider row geometry */
       --ltek-slider-val-w: 44px;   /* value readout column width */
 

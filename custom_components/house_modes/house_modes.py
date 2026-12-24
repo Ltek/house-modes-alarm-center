@@ -307,6 +307,19 @@ class HouseModeManager:
         mode = find_mode(s, ref)
         return mode["name"] if mode else None
 
+    async def _keypad_user(self) -> str | None:
+        """Who armed / disarmed at the panel keypad, from its Contact ID report (envisalink_new 1.3.0+)."""
+        cid = getattr(getattr(self.ext, "panel", None), "cid", None)
+        if cid is None or self.shadow:
+            return None
+        try:
+            rep = await cid.async_wait_arm_report(3)
+        except Exception:
+            return None
+        if not rep or rep.get("user") is None:
+            return None
+        return f"{rep['user_name']} (user {rep['user']})" if rep.get("user_name") else f"user {rep['user']}"
+
     def _still_failing(self, target: dict, source: str) -> str | None:
         """An automatic request for a House Mode that just failed to arm, while what blocked it is still open.
 
@@ -527,6 +540,8 @@ class HouseModeManager:
                 await self._timer_set(p, mode, notify=p["notify"])
         prev_mode = find_mode(data, prev)
         _title, change = change_message(prev_mode, mode, source)
+        if source == "external" and (who := await self._keypad_user()):
+            change = change.replace(SOURCE_TEXT["external"], f"at the panel keypad by {who}")
         self._event(
             EVENT_CHANGED, mode, source, previous=prev, result=result,
             previous_name=prev_mode["name"] if prev_mode else None,

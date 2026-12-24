@@ -37,6 +37,8 @@ export type PanelSettings = {
   ignored_zones?: string[];
   bypass_entity?: string | null;
   keypad_input?: { mode: 'off' | 'admins' | 'users' | 'all'; users: string[]; blocked_keys: string };
+  /** the panel's user numbers → names, for its Contact ID reports */
+  panel_users?: Record<string, string>;
 };
 export type PanelZone = {
   entity_id: string;
@@ -51,7 +53,10 @@ export type PanelZone = {
 };
 export type DiscoveredPanel = { entity_id: string; platform: string; name: string; state: string | null; code_set: boolean; zones: PanelZone[] };
 export type LogEntry = { ts: number; link: string | null; level: string; msg: string };
+export type CidReport = { code: number; qualifier: number; label: string | null; text: string; user: number | null; user_name: string | null };
 export type PanelInfo = {
+  cid_entities?: Record<string, string>;
+  cid_recent?: CidReport[];
   settings: PanelSettings;
   panels: DiscoveredPanel[];
   targets: { key: string; entity_id: string; name: string }[];

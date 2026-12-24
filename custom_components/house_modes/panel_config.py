@@ -212,6 +212,10 @@ SETTINGS_SCHEMA = vol.Schema(
         ),
         # panel zones the user does not want in the alarm (not offered by "Add all")
         vol.Optional("ignored_zones", default=[]): [vol.Match(r"^binary_sensor\.[a-z0-9_]+$")],
+        # the panel's user numbers → names, for its Contact ID reports ("disarmed by Aaron (user 3)"); no codes
+        vol.Optional("panel_users", default={}): {
+            vol.All(vol.Coerce(str), vol.Match(r"^\d{1,3}$")): vol.All(str, vol.Length(max=40))
+        },
     }
 )
 

@@ -177,6 +177,15 @@ def _triggers(hass: HomeAssistant, oid: str) -> tuple[list[dict], list[dict], st
     on = " or ".join(f"state_attr('{keypad}', '{a}') == true" for a in attr)
     text = (f"{{% set a = state_attr('{keypad}', 'alpha') or '' %}}"
             "{{ a[:16] | trim }}{% if a[16:] | trim %} / {{ a[16:32] | trim }}{% endif %}")
+    cid = _ext(hass).panel.cid.find(panel) if panel else None
+    if cid:
+        # the panel's Contact ID report of the last 2 minutes names it ("AC Power", "RF Sensor Low Battery, zone 12")
+        hundreds = {"fire": "1", "panic": "1", "panel_trouble": "3"}[oid]
+        text = (f"{{% set c = '{cid}' %}}{{% set n = state_attr(c, 'Contact ID') | string %}}"
+                "{% if states(c) not in ['unknown', 'unavailable', ''] and n[:1] == '" + hundreds + "'"
+                " and (now() - as_datetime(states(c))).total_seconds() < 120 %}"
+                "{{ state_attr(c, 'Label') }}{% if state_attr(c, 'Zone') is not none %}, zone "
+                "{{ state_attr(c, 'Zone') }}{% endif %}{% else %}" + text + "{% endif %}")
     return (
         [{"trigger": "template", "value_template": "{{ " + on + " }}"}],
         [{"trigger": "template", "value_template": "{{ not (" + on + ") }}"}],

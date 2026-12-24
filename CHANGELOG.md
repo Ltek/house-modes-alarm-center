@@ -4,6 +4,24 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.24.114 — 2026-12-24
+
+Restart Home Assistant after the update.
+
+- **The panel's Contact ID reports** (envisalink_new 1.3.0 or newer, Honeywell / Vista and Uno panels). Its new
+  *Contact ID* event entity is found by itself; with older versions or DSC panels nothing changes.
+  - **Activity** has each report in words, with names: "Panel: disarmed by Aaron (user 3)", "Panel: armed stay by
+    user 5", "Panel: Alarm, Perimeter, zone 9 (Kitchen Window)", "Panel: AC Power restored".
+  - **Who changed it at the keypad:** a House Mode change made at the panel's keypad says who made it ("from Sleep ·
+    at the panel keypad by Aaron (user 3)") instead of "the partitions were changed outside House Modes".
+  - **Which zone:** "physical panel is in ALARM" now names the zone the panel reported.
+  - **Panel users** (Physical Panel): give the panel's user numbers names (no codes). The Activity log shows the
+    numbers it sees ("armed by user 3"), so arming once with each person's code tells you who is who.
+  - **Alarm & panel alerts:** a new *Panel trouble*, *Fire* or *Panic* alert names what the panel reported ("RF
+    Sensor Low Battery, zone 12") instead of the keypad's display text. Existing alerts keep their message;
+    delete and create them again to get it.
+  - New event `house_modes_panel_cid` (code, qualifier, label, zone / user number and names) for automations.
+
 ## v2026.12.13.113 — 2026-12-13
 
 Restart Home Assistant after the update.

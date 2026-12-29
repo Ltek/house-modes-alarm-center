@@ -4,6 +4,16 @@ Based on [Alarmo](https://github.com/nielsfaber/alarmo) v1.10.19 by Niels Faber 
 v2026.11.11.94 are from the Alarmo-based build (domain `alarmo`, repository `Ltek/alarmo-retired`); their names
 (`alarmo.*`, `select.alarmo_house_mode`, `/config/alarmo/`, …) are the names of that time.
 
+## v2026.12.29.116 — 2026-12-29
+
+Restart Home Assistant after the update.
+
+- **Smart Repeating Alerts blueprint 2026.12.29.50:** an alert running when Home Assistant restarts now carries on.
+  With Restart Persistence on, the reminders stopped after a restart. Now they continue from the saved count up to
+  Max Repeats; if the entity is no longer in its alert state (e.g. the door was closed during the restart), the
+  alert ends quietly. Also removes a `continue_on_timeout` setting that did nothing (reported by Spook). The
+  integration updates the blueprint on restart; your alerts need no changes.
+
 ## v2026.12.24.115 — 2026-12-24
 
 Restart Home Assistant after the update.

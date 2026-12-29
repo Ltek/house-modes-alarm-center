@@ -4,7 +4,7 @@ blueprint:
 
     **Repeating, actionable alerts for doors, windows, leaks, cameras and more**
 
-    🚀 Version 2026.12.13.48
+    🚀 Version 2026.12.29.50
 
     Smart Repeating Alerts is Repeating Alert Notifications (2026.07.30.39) plus camera snapshots, more delivery options and a
     test mode. Every Repeating Alerts input keeps its name, so an existing Repeating Alerts automation switches by
@@ -1308,116 +1308,72 @@ actions:
               filename: "{{ archive_create_file_path }}"
             continue_on_error: true
 
-  - choose:
+  # ── Smart Repeating Alerts: resume an alert that was running when Home Assistant restarted ──
+  # The restart run waits out what is left of the interval, checks the alert is still true, then joins the alert
+  # path below at the repeat loop with the saved count (or at the first notification if it was still in the
+  # initial delay). A restart with no alert running does nothing.
+  - variables:
+      is_restart: "{{ trigger.id == 'ha_restart' }}"
+      _rs_data: >-
+        {% set raw = states(persistence_text) if include_persistence and persistence_text else '' %}
+        {{ raw | from_json(default={}) if raw.startswith('{') else {} }}
+      resume: >-
+        {{ is_restart and include_persistence and is_state(persistence_timer, 'active')
+           and _rs_data is mapping and _rs_data.get('fired_at') is not none }}
+  - condition: template
+    value_template: "{{ not is_restart or resume }}"
+  - if:
+      - condition: template
+        value_template: "{{ resume }}"
+    then:
+      - if:
+          - condition: template
+            value_template: '{{ enable_webui_debug_notifications }}'
+        then:
+          - action: persistent_notification.create
+            data:
+              title: "✅ Smart Repeating Alert - Alert Restored After Restart"
+              message: "Waiting for the interval to end, then continuing with repeat {{ _rs_data.get('count', 0) }}"
+      - wait_template: "{{ not is_state(persistence_timer, 'active') }}"
+  - variables:
+      _rs_entity: "{{ (_rs_data.get('entity_id', '') | string) if resume else '' }}"
+      # still true: the entity is still in the state it alerted on (helpers saved by older builds have no state)
+      _rs_still: >-
+        {{ not resume or _rs_entity == '' or _rs_data.get('state') is none
+           or states(_rs_entity) == (_rs_data.get('state') | string) }}
+  - if:
+      - condition: template
+        value_template: "{{ resume and not _rs_still }}"
+    then:
+      - action: input_text.set_value
+        entity_id: !input persistence_text
+        data:
+          value: '{}'
+      - stop: "The alert ended while Home Assistant was restarting"
+  - variables:
+      trigger_fired_at: "{{ (_rs_data.get('fired_at') | float(as_timestamp(now()))) if resume else trigger_fired_at }}"
+      repeat_count: "{{ (_rs_data.get('count', 0) | int(0)) if resume else repeat_count }}"
+      notification_count: "{{ repeat_count if resume else notification_count }}"
+      resume_mid: "{{ resume and repeat_count | int(0) > 0 }}"
+      last_wait_timed_out: false
+      persist_entity_id: "{{ _rs_entity if resume else persist_entity_id }}"
+      alert_key: "{{ _rs_entity if resume else alert_key }}"
+      trigger_entity_state: "{{ states(_rs_entity) if resume and _rs_entity else trigger_entity_state }}"
+      friendly_name: >
+        {% if not resume %}{{ friendly_name }}
+        {% elif custom_friendly_name != '' %}{{ custom_friendly_name }}
+        {% elif _rs_entity != '' %}{{ state_attr(_rs_entity, 'friendly_name') | default(_rs_entity, true) }}
+        {% else %}Alert{% endif %}
+      device_name: >
+        {% if not resume %}{{ device_name }}
+        {% elif _rs_entity != '' and device_id(_rs_entity) %}{{ device_attr(device_id(_rs_entity), 'name') | default('') }}
+        {% endif %}
+      entity_area_name: >
+        {% if not resume %}{{ entity_area_name }}
+        {% elif _rs_entity != '' %}{{ area_name(_rs_entity) | default('') }}
+        {% endif %}
 
-      # ── HA RESTART RECOVERY ───────────────────────────────────────────────
-      - conditions:
-          - condition: template
-            value_template: '{{ trigger.id == "ha_restart" }}'
-        sequence:
-          - if:
-              - condition: template
-                value_template: '{{ enable_webui_debug_notifications }}'
-            then:
-              - action: persistent_notification.create
-                data:
-                  title: "🔄 Smart Repeating Alert - HA Restart Detected"
-                  message: "Checking if alert was in progress..."
-          - condition: template
-            value_template: >
-              {{ include_persistence == true and
-                 is_state(persistence_timer, 'active') }}
-          - variables:
-              _raw: '{{ states(persistence_text) }}'
-              _data: '{{ _raw | from_json if _raw not in ["", "{}"] else {} }}'
-              trigger_fired_at: '{{ _data.get("fired_at", as_timestamp(now())) | float }}'
-              repeat_count: '{{ _data.get("count", 0) | int }}'
-              persist_entity_id: '{{ _data.get("entity_id", "") }}'
-              notify_services_list: >
-                {% set ns = namespace(services=[]) %}
-                {% for device_id in (test_notify_device if test_mode else notify_device) %}
-                  {% set matched = device_entities(device_id)
-                      | select('match', 'notify\.mobile_app_')
-                      | list %}
-                  {% if matched | length > 0 %}
-                    {% set ns.services = ns.services + [matched[0]] %}
-                  {% else %}
-                    {% set device_name = device_attr(device_id, 'name') | slugify %}
-                    {% set ns.services = ns.services + ['notify.mobile_app_' ~ device_name] %}
-                  {% endif %}
-                {% endfor %}
-                {% if not test_mode %}
-                  {% for svc in notify_services_extra %}
-                    {% set svc = svc | trim %}
-                    {% if svc %}{% set ns.services = ns.services + [svc if svc.startswith('notify.') else 'notify.' ~ svc] %}{% endif %}
-                  {% endfor %}
-                {% endif %}
-                {{ ns.services | unique | list }}
-              number_of_notify_services: '{{ notify_services_list | count }}'
-              notification_tag: '{{ notification_id_template }}'
-              trigger_entity_state: ''
-              friendly_name: >
-                {% if custom_friendly_name != '' %}
-                  {{ custom_friendly_name }}
-                {% elif persist_entity_id != '' %}
-                  {{ state_attr(persist_entity_id, 'friendly_name') | default(persist_entity_id) | default('Alert') }}
-                {% else %}
-                  Alert
-                {% endif %}
-              device_name: >
-                {% if persist_entity_id != '' and device_id(persist_entity_id) %}
-                  {{ device_attr(device_id(persist_entity_id), 'name') | default('') }}
-                {% else %}
-                {% endif %}
-              entity_area_name: >
-                {% if persist_entity_id != '' %}
-                  {{ area_name(persist_entity_id) | default('') }}
-                {% else %}
-                {% endif %}
-              action_btn_1: '{{ "BTN1_" ~ context.id }}'
-              action_btn_2: '{{ "BTN2_" ~ context.id }}'
-              action_btn_3: '{{ "BTN3_" ~ context.id }}'
-              action_btn_stop: '{{ "STOP_" ~ context.id }}'
-              actions_list: >
-                {% set actions = [] %}
-                {% if 'enable_action_button_1' in include_action_buttons and action_button_1_label != '' %}
-                  {% set uri = action_button_1_uri | default('') %}{% set actions = actions + [{'action': 'URI', 'title': action_button_1_label, 'uri': uri} if uri else {'action': 'BTN1_' ~ context.id, 'title': action_button_1_label}] %}
-                {% endif %}
-                {% if 'enable_action_button_2' in include_action_buttons and action_button_2_label != '' %}
-                  {% set uri = action_button_2_uri | default('') %}{% set actions = actions + [{'action': 'URI', 'title': action_button_2_label, 'uri': uri} if uri else {'action': 'BTN2_' ~ context.id, 'title': action_button_2_label}] %}
-                {% endif %}
-                {% if 'enable_action_button_3' in include_action_buttons and action_button_3_label != '' %}
-                  {% set uri = action_button_3_uri | default('') %}{% set actions = actions + [{'action': 'URI', 'title': action_button_3_label, 'uri': uri} if uri else {'action': 'BTN3_' ~ context.id, 'title': action_button_3_label}] %}
-                {% endif %}
-                {% if include_cancel_button and action_button_stop_label != '' %}
-                  {% set actions = actions + [{'action': 'STOP_' ~ context.id, 'title': action_button_stop_label}] %}
-                {% endif %}
-                {{ actions }}
-              last_wait_timed_out: false
-          - if:
-              - condition: template
-                value_template: '{{ enable_webui_debug_notifications }}'
-            then:
-              - action: persistent_notification.create
-                data:
-                  title: "✅ Smart Repeating Alert - Alert Restored After Restart"
-                  message: "Continuing with repeat {{ repeat_count }}"
-          - wait_for_trigger:
-              - trigger: state
-                entity_id: !input persistence_timer
-                to: idle
-            continue_on_timeout: false
-          - variables:
-              repeat_count: '{{ repeat_count + 1 }}'
-          - action: input_text.set_value
-            entity_id: !input persistence_text
-            data:
-              value: '{{ {"fired_at": trigger_fired_at, "count": repeat_count, "entity_id": persist_entity_id} | to_json }}'
-          - action: timer.start
-            entity_id: !input persistence_timer
-            data:
-              duration: !input time_between_repeat_notification
-          - delay: !input time_between_repeat_notification
+  - choose:
 
       # ── CLEAR TRIGGER FIRED ───────────────────────────────────────────────
       - conditions:
@@ -1769,12 +1725,12 @@ actions:
     # ── PERSIST STATE ON FRESH TRIGGER (before initial delay) ───────────────
     - if:
         - condition: template
-          value_template: '{{ include_persistence == true }}'
+          value_template: '{{ include_persistence == true and not resume }}'
       then:
         - action: input_text.set_value
           entity_id: !input persistence_text
           data:
-            value: '{{ {"fired_at": trigger_fired_at, "count": 0, "entity_id": persist_entity_id} | to_json }}'
+            value: '{{ {"fired_at": trigger_fired_at, "count": 0, "entity_id": persist_entity_id, "state": trigger_entity_state | string | trim} | to_json }}'
         - if:
             - condition: template
               value_template: >
@@ -1794,7 +1750,7 @@ actions:
     - if:
         - condition: template
           value_template: >
-            {{ (duration_issue_state.hours | default(0) | int) +
+            {{ not resume and (duration_issue_state.hours | default(0) | int) +
                (duration_issue_state.minutes | default(0) | int) +
                (duration_issue_state.seconds | default(0) | int) > 0 }}
       then:
@@ -1821,8 +1777,12 @@ actions:
             - stop: "Cleared or replaced by a newer alert for this entity"
 
     # ── CUSTOM ACTION: ON FIRST TRIGGER ───────────────────────────────────────
-    - choose: []
-      default: !input custom_action_first_trigger
+    - if:
+        - condition: template
+          value_template: '{{ not resume_mid }}'
+      then:
+        - choose: []
+          default: !input custom_action_first_trigger
 
     # ── BUILD ACTION BUTTONS ──────────────────────────────────────────────────
     - variables:
@@ -1846,275 +1806,280 @@ actions:
           {% endif %}
           {{ actions }}
 
-    # ── FIRST NOTIFICATION ────────────────────────────────────────────────────
-    - variables:
-        notification_count: '{{ notification_count | int + 1 }}'
-        reminder_count: '{{ notification_count | int - 1 }}'
-        time_since_trigger: >
-          {% set diff = (as_timestamp(now()) - trigger_fired_at) | int %}
-          {% if diff < 1 %}
-            just now
-          {% else %}
-            {% set h = diff // 3600 %}
-            {% set m = (diff % 3600) // 60 %}
-            {% set s = diff % 60 %}
-            {% if h > 0 %}{{ h }}h {% endif %}{% if m > 0 %}{{ m }}m {% endif %}{% if h == 0 and s > 0 %}{{ s }}s{% endif %}
-          {% endif %}
-    - variables:
-        webui_mirror_title: !input notification_title
-        webui_mirror_message: !input notification_message
+    # resumed after a restart mid-alert: the reminders carry on in the repeat loop below
     - if:
         - condition: template
-          value_template: '{{ enable_webui_debug_notifications }}'
+          value_template: '{{ not resume_mid }}'
       then:
-        - action: persistent_notification.create
-          data:
-            title: "📱 Smart Repeating Alert - Sending First Notification"
-            message: |
-              **Notification Details:**
-              - Title: {{ webui_mirror_title }}
-              - Message: {{ webui_mirror_message }}
-              - Tag: {{ notification_tag }}
-              - Devices: {{ notify_services_list | join(', ') }}
-              - Channel: {{ android_channel }}
-              - Buttons: {{ actions_list | length }}
-    - if:
-        - condition: template
-          value_template: '{{ enable_webui_normal_notifications or test_mode }}'
-      then:
-        - action: persistent_notification.create
-          data:
-            notification_id: '{{ webui_notification_id }}'
-            title: >
-              {{ webui_mirror_title }}{% if show_repeat_count %} ({{ repeat_count + 1 }}){% endif %}
-            message: '{{ webui_mirror_message }}'
-    - parallel:
-        - repeat:
-            count: '{{ number_of_notify_services }}'
-            sequence:
-              - variables:
-                  current_message: !input notification_message
-              - variables:
-                  current_title: !input notification_title
-              - if:
-                  - condition: template
-                    value_template: '{{ wake_screen_notification }}'
-                then:
-                  - action: '{{ notify_services_list[repeat.index-1] }}'
-                    data:
-                      message: command_screen_on
-              - action: '{{ notify_services_list[repeat.index-1] }}'
-                data:
-                  message: '{{ current_message }}'
-                  title: >
-                    {{ current_title }}{% if show_repeat_count %} ({{ repeat_count + 1 }}){% endif %}
-                  data:
-                    clickAction: !input notification_click_url
-                    url: !input notification_click_url
-                    tag: '{{ notification_tag }}'
-                    image: "{{ snapshot_url if snapshot_url | default('') else None }}"
-                    group: "{{ notification_group if notification_group else None }}"
-                    priority: "{{ 'high' if android_priority == 'high' else None }}"
-                    ttl: "{{ 0 if android_priority == 'high' else None }}"
-                    vibrationPattern: "{{ android_vibration_pattern if android_vibration_pattern else None }}"
-                    ledColor: "{{ android_led_color if android_led_color else None }}"
-                    color: !input notification_color
-                    notification_icon: 'mdi:{{ notification_icon_warning }}'
-                    push:
-                      interruption-level: !input notification_interruption_level
-                      sound: >
-                        {% if ios_sound != '' %}{{ ios_sound }}{% else %}default{% endif %}
-                    sound: >
-                      {% if android_sound != '' %}{{ android_sound }}{% else %}default{% endif %}
-                    channel: "{{ 'alarm_stream' if android_alarm_stream else android_channel }}"
-                    persistent: !input notification_persistent
-                    sticky: !input notification_persistent
-                    actions: '{{ actions_list }}'
-        - choose: []
-          default: !input custom_action_issue_state
-
-    # ── WAIT FOR BUTTON PRESS (first notification) ────────────────────────────
-    - variables:
-        last_wait_timed_out: false
-    - if:
-        - condition: template
-          value_template: '{{ actions_list | length > 0 }}'
-      then:
-        - if:
-            - condition: template
-              value_template: '{{ repeat_notification }}'
-          then:
-            - wait_for_trigger:
-                - trigger: event
-                  event_type: smart_repeating_alerts_stop
-                  event_data:
-                    automation: "{{ this.entity_id }}"
-                    entity: "{{ alert_key }}"
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_1 }}'
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_2 }}'
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_3 }}'
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_stop }}'
-              timeout: !input time_between_repeat_notification
-              continue_on_timeout: true
-            - if:
-                - condition: template
-                  value_template: "{{ wait.trigger is not none and wait.trigger.event is defined and wait.trigger.event.event_type == 'smart_repeating_alerts_stop' }}"
-              then:
-                - stop: "Cleared or replaced by a newer alert for this entity"
-          else:
-            - wait_for_trigger:
-                - trigger: event
-                  event_type: smart_repeating_alerts_stop
-                  event_data:
-                    automation: "{{ this.entity_id }}"
-                    entity: "{{ alert_key }}"
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_1 }}'
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_2 }}'
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_3 }}'
-                - trigger: event
-                  event_type: mobile_app_notification_action
-                  event_data:
-                    action: '{{ action_btn_stop }}'
-              timeout: !input action_button_timeout
-              continue_on_timeout: true
-
-            - if:
-                - condition: template
-                  value_template: "{{ wait.trigger is not none and wait.trigger.event is defined and wait.trigger.event.event_type == 'smart_repeating_alerts_stop' }}"
-              then:
-                - stop: "Cleared or replaced by a newer alert for this entity"
-        # ── BUTTON PRESSED → fire action and stop ─────────────────────────────
-        - choose:
-            - conditions:
-                - condition: template
-                  value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_1 }}'
-              sequence:
-                - if:
-                    - condition: template
-                      value_template: '{{ enable_webui_debug_notifications }}'
-                  then:
-                    - action: persistent_notification.create
-                      data:
-                        title: "👆 Smart Repeating Alert - Button 1 Pressed"
-                        message: "{{ action_button_1_label }} - stopping automation"
-                - sequence: !input action_button_1_action
-                - stop: "Button 1 pressed"
-            - conditions:
-                - condition: template
-                  value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_2 }}'
-              sequence:
-                - if:
-                    - condition: template
-                      value_template: '{{ enable_webui_debug_notifications }}'
-                  then:
-                    - action: persistent_notification.create
-                      data:
-                        title: "👆 Smart Repeating Alert - Button 2 Pressed"
-                        message: "{{ action_button_2_label }} - stopping automation"
-                - sequence: !input action_button_2_action
-                - stop: "Button 2 pressed"
-            - conditions:
-                - condition: template
-                  value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_3 }}'
-              sequence:
-                - if:
-                    - condition: template
-                      value_template: '{{ enable_webui_debug_notifications }}'
-                  then:
-                    - action: persistent_notification.create
-                      data:
-                        title: "👆 Smart Repeating Alert - Button 3 Pressed"
-                        message: "{{ action_button_3_label }} - stopping automation"
-                - sequence: !input action_button_3_action
-                - stop: "Button 3 pressed"
-            - conditions:
-                - condition: template
-                  value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_stop }}'
-              sequence:
-                - if:
-                    - condition: template
-                      value_template: '{{ enable_webui_debug_notifications }}'
-                  then:
-                    - action: persistent_notification.create
-                      data:
-                        title: "❌ Smart Repeating Alert - Alert Cancelled"
-                        message: "User pressed {{ action_button_stop_label }}"
-                - if:
-                    - condition: template
-                      value_template: '{{ enable_cancelled_notification }}'
-                  then:
-                    - variables:
-                        cancelled_title: !input cancelled_notification_title
-                        cancelled_message: !input cancelled_notification_message
-                    - if:
-                        - condition: template
-                          value_template: '{{ enable_webui_normal_notifications or test_mode }}'
-                      then:
-                        - action: persistent_notification.create
-                          data:
-                            notification_id: '{{ webui_notification_id }}'
-                            title: '{{ cancelled_title }}'
-                            message: '{{ cancelled_message }}'
-                    - repeat:
-                        count: '{{ number_of_notify_services }}'
-                        sequence:
-                          - if:
-                              - condition: template
-                                value_template: '{{ wake_screen_notification }}'
-                            then:
-                              - action: '{{ notify_services_list[repeat.index-1] }}'
-                                data:
-                                  message: command_screen_on
-                          - action: '{{ notify_services_list[repeat.index-1] }}'
-                            data:
-                              title: '{{ cancelled_title }}'
-                              message: '{{ cancelled_message }}'
-                              data:
-                                tag: '{{ notification_tag }}'
-                                image: "{{ snapshot_url if snapshot_url | default('') else None }}"
-                                group: "{{ notification_group if notification_group else None }}"
-                                priority: "{{ 'high' if android_priority == 'high' else None }}"
-                                ttl: "{{ 0 if android_priority == 'high' else None }}"
-                                vibrationPattern: "{{ android_vibration_pattern if android_vibration_pattern else None }}"
-                                ledColor: "{{ android_led_color if android_led_color else None }}"
-                                persistent: false
-                                sticky: false
-                    - choose: []
-                      default: !input custom_action_cancelled_notification
-                - stop: "Alert cancelled by user"
-
-        # ── TIMEOUT → track it, fall through to repeat loop ──────────────────
+        # ── FIRST NOTIFICATION ────────────────────────────────────────────────────
         - variables:
-            last_wait_timed_out: '{{ wait.trigger is none }}'
+            notification_count: '{{ notification_count | int + 1 }}'
+            reminder_count: '{{ notification_count | int - 1 }}'
+            time_since_trigger: >
+              {% set diff = (as_timestamp(now()) - trigger_fired_at) | int %}
+              {% if diff < 1 %}
+                just now
+              {% else %}
+                {% set h = diff // 3600 %}
+                {% set m = (diff % 3600) // 60 %}
+                {% set s = diff % 60 %}
+                {% if h > 0 %}{{ h }}h {% endif %}{% if m > 0 %}{{ m }}m {% endif %}{% if h == 0 and s > 0 %}{{ s }}s{% endif %}
+              {% endif %}
+        - variables:
+            webui_mirror_title: !input notification_title
+            webui_mirror_message: !input notification_message
         - if:
             - condition: template
-              value_template: '{{ enable_webui_debug_notifications and last_wait_timed_out }}'
+              value_template: '{{ enable_webui_debug_notifications }}'
           then:
             - action: persistent_notification.create
               data:
-                title: "⏰ Smart Repeating Alert - Button Timeout"
-                message: "No button pressed - continuing to next repeat"
+                title: "📱 Smart Repeating Alert - Sending First Notification"
+                message: |
+                  **Notification Details:**
+                  - Title: {{ webui_mirror_title }}
+                  - Message: {{ webui_mirror_message }}
+                  - Tag: {{ notification_tag }}
+                  - Devices: {{ notify_services_list | join(', ') }}
+                  - Channel: {{ android_channel }}
+                  - Buttons: {{ actions_list | length }}
+        - if:
+            - condition: template
+              value_template: '{{ enable_webui_normal_notifications or test_mode }}'
+          then:
+            - action: persistent_notification.create
+              data:
+                notification_id: '{{ webui_notification_id }}'
+                title: >
+                  {{ webui_mirror_title }}{% if show_repeat_count %} ({{ repeat_count + 1 }}){% endif %}
+                message: '{{ webui_mirror_message }}'
+        - parallel:
+            - repeat:
+                count: '{{ number_of_notify_services }}'
+                sequence:
+                  - variables:
+                      current_message: !input notification_message
+                  - variables:
+                      current_title: !input notification_title
+                  - if:
+                      - condition: template
+                        value_template: '{{ wake_screen_notification }}'
+                    then:
+                      - action: '{{ notify_services_list[repeat.index-1] }}'
+                        data:
+                          message: command_screen_on
+                  - action: '{{ notify_services_list[repeat.index-1] }}'
+                    data:
+                      message: '{{ current_message }}'
+                      title: >
+                        {{ current_title }}{% if show_repeat_count %} ({{ repeat_count + 1 }}){% endif %}
+                      data:
+                        clickAction: !input notification_click_url
+                        url: !input notification_click_url
+                        tag: '{{ notification_tag }}'
+                        image: "{{ snapshot_url if snapshot_url | default('') else None }}"
+                        group: "{{ notification_group if notification_group else None }}"
+                        priority: "{{ 'high' if android_priority == 'high' else None }}"
+                        ttl: "{{ 0 if android_priority == 'high' else None }}"
+                        vibrationPattern: "{{ android_vibration_pattern if android_vibration_pattern else None }}"
+                        ledColor: "{{ android_led_color if android_led_color else None }}"
+                        color: !input notification_color
+                        notification_icon: 'mdi:{{ notification_icon_warning }}'
+                        push:
+                          interruption-level: !input notification_interruption_level
+                          sound: >
+                            {% if ios_sound != '' %}{{ ios_sound }}{% else %}default{% endif %}
+                        sound: >
+                          {% if android_sound != '' %}{{ android_sound }}{% else %}default{% endif %}
+                        channel: "{{ 'alarm_stream' if android_alarm_stream else android_channel }}"
+                        persistent: !input notification_persistent
+                        sticky: !input notification_persistent
+                        actions: '{{ actions_list }}'
+            - choose: []
+              default: !input custom_action_issue_state
+
+        # ── WAIT FOR BUTTON PRESS (first notification) ────────────────────────────
+        - variables:
+            last_wait_timed_out: false
+        - if:
+            - condition: template
+              value_template: '{{ actions_list | length > 0 }}'
+          then:
+            - if:
+                - condition: template
+                  value_template: '{{ repeat_notification }}'
+              then:
+                - wait_for_trigger:
+                    - trigger: event
+                      event_type: smart_repeating_alerts_stop
+                      event_data:
+                        automation: "{{ this.entity_id }}"
+                        entity: "{{ alert_key }}"
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_1 }}'
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_2 }}'
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_3 }}'
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_stop }}'
+                  timeout: !input time_between_repeat_notification
+                  continue_on_timeout: true
+                - if:
+                    - condition: template
+                      value_template: "{{ wait.trigger is not none and wait.trigger.event is defined and wait.trigger.event.event_type == 'smart_repeating_alerts_stop' }}"
+                  then:
+                    - stop: "Cleared or replaced by a newer alert for this entity"
+              else:
+                - wait_for_trigger:
+                    - trigger: event
+                      event_type: smart_repeating_alerts_stop
+                      event_data:
+                        automation: "{{ this.entity_id }}"
+                        entity: "{{ alert_key }}"
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_1 }}'
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_2 }}'
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_3 }}'
+                    - trigger: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: '{{ action_btn_stop }}'
+                  timeout: !input action_button_timeout
+                  continue_on_timeout: true
+
+                - if:
+                    - condition: template
+                      value_template: "{{ wait.trigger is not none and wait.trigger.event is defined and wait.trigger.event.event_type == 'smart_repeating_alerts_stop' }}"
+                  then:
+                    - stop: "Cleared or replaced by a newer alert for this entity"
+            # ── BUTTON PRESSED → fire action and stop ─────────────────────────────
+            - choose:
+                - conditions:
+                    - condition: template
+                      value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_1 }}'
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: '{{ enable_webui_debug_notifications }}'
+                      then:
+                        - action: persistent_notification.create
+                          data:
+                            title: "👆 Smart Repeating Alert - Button 1 Pressed"
+                            message: "{{ action_button_1_label }} - stopping automation"
+                    - sequence: !input action_button_1_action
+                    - stop: "Button 1 pressed"
+                - conditions:
+                    - condition: template
+                      value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_2 }}'
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: '{{ enable_webui_debug_notifications }}'
+                      then:
+                        - action: persistent_notification.create
+                          data:
+                            title: "👆 Smart Repeating Alert - Button 2 Pressed"
+                            message: "{{ action_button_2_label }} - stopping automation"
+                    - sequence: !input action_button_2_action
+                    - stop: "Button 2 pressed"
+                - conditions:
+                    - condition: template
+                      value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_3 }}'
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: '{{ enable_webui_debug_notifications }}'
+                      then:
+                        - action: persistent_notification.create
+                          data:
+                            title: "👆 Smart Repeating Alert - Button 3 Pressed"
+                            message: "{{ action_button_3_label }} - stopping automation"
+                    - sequence: !input action_button_3_action
+                    - stop: "Button 3 pressed"
+                - conditions:
+                    - condition: template
+                      value_template: '{{ wait.trigger is not none and wait.trigger.event.data.action == action_btn_stop }}'
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: '{{ enable_webui_debug_notifications }}'
+                      then:
+                        - action: persistent_notification.create
+                          data:
+                            title: "❌ Smart Repeating Alert - Alert Cancelled"
+                            message: "User pressed {{ action_button_stop_label }}"
+                    - if:
+                        - condition: template
+                          value_template: '{{ enable_cancelled_notification }}'
+                      then:
+                        - variables:
+                            cancelled_title: !input cancelled_notification_title
+                            cancelled_message: !input cancelled_notification_message
+                        - if:
+                            - condition: template
+                              value_template: '{{ enable_webui_normal_notifications or test_mode }}'
+                          then:
+                            - action: persistent_notification.create
+                              data:
+                                notification_id: '{{ webui_notification_id }}'
+                                title: '{{ cancelled_title }}'
+                                message: '{{ cancelled_message }}'
+                        - repeat:
+                            count: '{{ number_of_notify_services }}'
+                            sequence:
+                              - if:
+                                  - condition: template
+                                    value_template: '{{ wake_screen_notification }}'
+                                then:
+                                  - action: '{{ notify_services_list[repeat.index-1] }}'
+                                    data:
+                                      message: command_screen_on
+                              - action: '{{ notify_services_list[repeat.index-1] }}'
+                                data:
+                                  title: '{{ cancelled_title }}'
+                                  message: '{{ cancelled_message }}'
+                                  data:
+                                    tag: '{{ notification_tag }}'
+                                    image: "{{ snapshot_url if snapshot_url | default('') else None }}"
+                                    group: "{{ notification_group if notification_group else None }}"
+                                    priority: "{{ 'high' if android_priority == 'high' else None }}"
+                                    ttl: "{{ 0 if android_priority == 'high' else None }}"
+                                    vibrationPattern: "{{ android_vibration_pattern if android_vibration_pattern else None }}"
+                                    ledColor: "{{ android_led_color if android_led_color else None }}"
+                                    persistent: false
+                                    sticky: false
+                        - choose: []
+                          default: !input custom_action_cancelled_notification
+                    - stop: "Alert cancelled by user"
+
+            # ── TIMEOUT → track it, fall through to repeat loop ──────────────────
+            - variables:
+                last_wait_timed_out: '{{ wait.trigger is none }}'
+            - if:
+                - condition: template
+                  value_template: '{{ enable_webui_debug_notifications and last_wait_timed_out }}'
+              then:
+                - action: persistent_notification.create
+                  data:
+                    title: "⏰ Smart Repeating Alert - Button Timeout"
+                    message: "No button pressed - continuing to next repeat"
 
     # ── REPEAT LOOP ───────────────────────────────────────────────────────────
     - if:
@@ -2130,10 +2095,10 @@ actions:
                 title: "🔄 Smart Repeating Alert - Starting Repeat Loop"
                 message: "Current repeat: {{ repeat_count + 1 }}/{{ max_repeat_count if max_repeat_count > 0 else '∞' }}"
         - variables:
-            repeat_count: '{{ repeat_count + 1 }}'
+            repeat_count: '{{ repeat_count if resume_mid else repeat_count + 1 }}'
         - if:
             - condition: template
-              value_template: '{{ include_persistence == true }}'
+              value_template: '{{ include_persistence == true and not resume_mid }}'
           then:
             - action: timer.start
               entity_id: !input persistence_timer
@@ -2142,10 +2107,10 @@ actions:
             - action: input_text.set_value
               entity_id: !input persistence_text
               data:
-                value: '{{ {"fired_at": trigger_fired_at, "count": repeat_count, "entity_id": persist_entity_id} | to_json }}'
+                value: '{{ {"fired_at": trigger_fired_at, "count": repeat_count, "entity_id": persist_entity_id, "state": trigger_entity_state | string | trim} | to_json }}'
         - if:
             - condition: template
-              value_template: '{{ actions_list | length == 0 }}'
+              value_template: '{{ actions_list | length == 0 and not resume_mid }}'
           then:
             - wait_for_trigger:
                 - trigger: event
@@ -2390,7 +2355,7 @@ actions:
                   - action: input_text.set_value
                     entity_id: !input persistence_text
                     data:
-                      value: '{{ {"fired_at": trigger_fired_at, "count": repeat_count, "entity_id": persist_entity_id} | to_json }}'
+                      value: '{{ {"fired_at": trigger_fired_at, "count": repeat_count, "entity_id": persist_entity_id, "state": trigger_entity_state | string | trim} | to_json }}'
               - if:
                   - condition: template
                     value_template: '{{ actions_list | length == 0 }}'

@@ -7867,7 +7867,7 @@ var e=function(t,s){return e=Object.setPrototypeOf||{__proto__:[]}instanceof Arr
             ${us("title",this.hass.language)}
           </div>
           <div class="version">
-            v${"2026.12.24.115"}
+            v${"2026.12.29.116"}
           </div>
         </div>
 
